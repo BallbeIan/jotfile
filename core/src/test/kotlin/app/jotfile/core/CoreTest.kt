@@ -89,7 +89,7 @@ class CoreTest {
         assertEquals("- a\n- b", Formatting.toggleLine(EditState("a\nb", 0, 3), Formatting.LineKind.Bullet).text)
         assertEquals("a\nb", Formatting.toggleLine(EditState("- a\n- b", 0, 7), Formatting.LineKind.Bullet).text)
         assertEquals("1. a\n2. b", Formatting.toggleLine(EditState("- a\n- b", 0, 7), Formatting.LineKind.Numbered).text)
-        assertEquals("- [ ] a", Formatting.toggleLine(EditState("a", 0, 0), Formatting.LineKind.Checkbox).text)
+        assertEquals("- [] a", Formatting.toggleLine(EditState("a", 0, 0), Formatting.LineKind.Checkbox).text)
         var s = EditState("title", 5, 5)
         s = Formatting.cycleHeading(s); assertEquals("# title", s.text); assertEquals(7, s.selEnd)
         s = Formatting.cycleHeading(Formatting.cycleHeading(s)); assertEquals("### title", s.text)

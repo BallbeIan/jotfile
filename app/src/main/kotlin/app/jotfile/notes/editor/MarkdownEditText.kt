@@ -207,6 +207,7 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
                 changeStart = start
                 changeEnd = start + count
                 if (loading) return
+                inEdit = true
                 val delta = count - before
                 fun map(p: Int) = when { p <= start -> p; p >= start + before -> p + delta; else -> start + count }
                 styledFrom = map(styledFrom)
@@ -214,6 +215,7 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
             }
 
             override fun afterTextChanged(e: Editable) {
+                inEdit = false
                 if (loading) return
                 if (!quiet) holdScroll = false
                 val text = e.toString()
@@ -232,7 +234,7 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
                     restyle(e, spans, ls, le)
                 }
                 scanned = spans
-                refreshActive()
+                refreshActive(force = true)
                 styleMs = (System.nanoTime() - t0) / 1e6
                 if (!quiet) host?.onUserEdit(text, selectionStart, selectionEnd)
                 scheduleTiming()
@@ -309,17 +311,20 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
      * Inline syntax stays hidden unless you are typing in it: while the field has focus, the syntax of the construct
      * under the cursor (and only that) shows. Spans whose state changed are set again so the line is laid out afresh.
      */
-    private fun refreshActive() {
-        if (!constructed) return   // the EditText constructor already calls onSelectionChanged/onFocusChanged, before our fields exist
+    private var inEdit = false   // between a text change and its re-scan, the scan is stale: don't decide what to hide from it
+
+    private fun refreshActive(force: Boolean = false) {
+        if (!constructed || inEdit) return   // the EditText constructor already calls onSelectionChanged/onFocusChanged, before our fields exist
         val e = text ?: return
         val old = theme.active
         val lo = minOf(selectionStart, selectionEnd)
         val hi = maxOf(selectionStart, selectionEnd)
         val now = if (!isFocused || !stylingEnabled || lo < 0) emptyList() else
             scanned.orEmpty().filter { it.kind == SpanKind.Hidden && it.scopeStart <= lo && hi <= it.scopeEnd }.map { it.start until it.end }
-        if (now == old) return
+        if (now == old && !force) return
         theme.active = now
-        for (r in (old - now.toSet()) + (now - old.toSet())) {
+        val changed = if (force) (old + now).distinct() else (old - now.toSet()) + (now - old.toSet())
+        for (r in changed) {
             for (sp in e.getSpans(r.first, r.last + 1, MdHideSpan::class.java)) {
                 val s = e.getSpanStart(sp)
                 val en = e.getSpanEnd(sp)

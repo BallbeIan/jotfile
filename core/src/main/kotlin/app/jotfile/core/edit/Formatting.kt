@@ -117,9 +117,9 @@ object Formatting {
 
     enum class LineKind { Bullet, Numbered, Checkbox, Quote }
 
-    private val bulletRe = Regex("""^(\s*)[-*+] (?!\[[ xX]\](?: |$))""")
+    private val bulletRe = Regex("""^(\s*)[-*+] (?!\[[ xX]?\](?: |$))""")
     private val numberedRe = Regex("""^(\s*)\d+[.)] """)
-    private val checkboxRe = Regex("""^(\s*)[-*+] \[[ xX]\] """)
+    private val checkboxRe = Regex("""^(\s*)[-*+] \[[ xX]?\] """)
     private val quoteRe = Regex("""^(\s*)> ?""")
 
     private fun regexFor(k: LineKind) = when (k) {
@@ -152,7 +152,7 @@ object Formatting {
                     val prefix = when (kind) {
                         LineKind.Bullet -> "- "
                         LineKind.Numbered -> "${number++}. "
-                        LineKind.Checkbox -> "- [ ] "
+                        LineKind.Checkbox -> "- [] "
                         LineKind.Quote -> "> "
                     }
                     indent + prefix + body

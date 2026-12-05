@@ -116,11 +116,12 @@ object MarkdownScanner {
         }
         if (p > ts) {
             out += MdSpan(ts, p, SpanKind.Marker)
-            if (p + 2 < end + 0 && t[p] == '[' && (t[p + 1] == ' ' || t[p + 1] == 'x' || t[p + 1] == 'X') && t[p + 2] == ']' &&
-                (p + 3 == end || t[p + 3] == ' ')
-            ) {
-                out += MdSpan(p, p + 3, SpanKind.Marker)
-                p += 3
+            if (p + 1 < end && t[p] == '[') {
+                val len = if (t[p + 1] == ']') 2 else if (p + 2 < end && (t[p + 1] == ' ' || t[p + 1] == 'x' || t[p + 1] == 'X') && t[p + 2] == ']') 3 else 0
+                if (len > 0 && (p + len == end || t[p + len] == ' ')) {
+                    out += MdSpan(p, p + len, SpanKind.Marker)
+                    p += len
+                }
             }
             inline(t, p, end, out)
             return fence
