@@ -200,18 +200,16 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
         invalidate()
     }
 
-    /** Replaces the whole note (new note, or the first load). Styles the part around the caret before the first layout. */
+    /**
+     * Replaces the whole note (new note, or the first load). The text goes in plain; the visible part is styled right
+     * after the first layout through the same path as scrolling, which keeps the layout consistent with the spans.
+     */
     fun loadText(text: String, selStart: Int = 0, selEnd: Int = selStart) {
-        val all = if (stylingEnabled) MarkdownScanner.scan(text) else emptyList()
-        val from = (selStart - INITIAL_CHARS).coerceAtLeast(0)
-        val to = (selStart + INITIAL_CHARS).coerceAtMost(text.length)
-        val sb = SpannableStringBuilder(text)
-        for (f in all) if (f.end > f.start && f.start < to && f.end > from) sb.setSpan(newMdSpan(f.kind, theme), f.start, f.end, flagsFor(f.kind))
-        styledFrom = from
-        styledTo = to
-        scanned = all
+        styledFrom = 0
+        styledTo = 0
+        scanned = if (stylingEnabled) MarkdownScanner.scan(text) else null
         quiet = true; loading = true
-        setText(sb, BufferType.EDITABLE)
+        setText(text, BufferType.EDITABLE)
         loading = false
         setSelection(selStart.coerceIn(0, text.length), selEnd.coerceIn(0, text.length))
         quiet = false
@@ -244,7 +242,6 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
     // ---- styling ----
 
     private companion object {
-        const val INITIAL_CHARS = 2000
         const val MIN_MARGIN_CHARS = 1500
     }
 
