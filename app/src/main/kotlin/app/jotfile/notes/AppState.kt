@@ -70,6 +70,7 @@ class AppState(private val repo: NoteRepository, index: NoteIndex, prefs: Shared
     private val main = Handler(Looper.getMainLooper())
 
     init {
+        list.folderMoved = { from, to -> settings.moveFolderColors(from, to) }
         // First run: a welcome note, so the list is not empty. Only in Jotfile's own storage, never a folder the user chose.
         if (!prefs.getBoolean(SEEDED, false)) {
             prefs.edit().putBoolean(SEEDED, true).apply()
@@ -85,6 +86,11 @@ class AppState(private val repo: NoteRepository, index: NoteIndex, prefs: Shared
 
     fun openNote(path: String) { feedEditor(); editor.openNote(path) { ok -> if (ok) screen = Screen.Editor } }
     fun newNote() { feedEditor(); editor.newNote(list.folder); screen = Screen.Editor }
+
+    /** The new-note button was tapped: a solid circle grows from it, then the empty note opens underneath (see RevealOverlay). */
+    var reveal by mutableStateOf<Reveal?>(null)
+    class Reveal(val center: androidx.compose.ui.geometry.Offset, val color: androidx.compose.ui.graphics.Color)
+    fun newNoteWithReveal(center: androidx.compose.ui.geometry.Offset, color: androidx.compose.ui.graphics.Color) { if (reveal == null) reveal = Reveal(center, color) }
     /** Text shared from another app: saved as a new note at once, then shown. */
     fun newSharedNote(body: String) {
         feedEditor()

@@ -15,7 +15,12 @@ import androidx.compose.ui.text.font.FontWeight
 import android.content.res.Configuration
 import androidx.compose.ui.platform.LocalContext
 import app.jotfile.notes.R
+import app.jotfile.notes.AppSettings
+import app.jotfile.notes.ColorSlot
 import app.jotfile.notes.ThemeMode
+import androidx.compose.material3.ColorScheme
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 
 val Inter = FontFamily(
     Font(R.font.inter_regular, FontWeight.Normal),
@@ -58,8 +63,26 @@ private fun interTypography(): Typography {
     )
 }
 
+/** True while the dark theme is showing (the chosen one, not necessarily the phone's). */
+val LocalDarkTheme = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+private fun contrastOn(c: Color) = if (c.luminance() > 0.5f) Color(0xFF1C1917) else Color.White
+
+/** Applies the colours the user picked in Settings on top of the built-in scheme. */
+private fun ColorScheme.withOverrides(settings: AppSettings?, dark: Boolean): ColorScheme {
+    if (settings == null) return this
+    fun pick(slot: ColorSlot) = settings.colorOverride(slot, dark)?.let { Color(it) }
+    var s = this
+    pick(ColorSlot.Accent)?.let { s = s.copy(primary = it, onPrimary = contrastOn(it)) }
+    pick(ColorSlot.Pencil)?.let { s = s.copy(onPrimary = it) }
+    pick(ColorSlot.Background)?.let { s = s.copy(background = it) }
+    pick(ColorSlot.Cards)?.let { s = s.copy(surface = it, surfaceContainer = it, surfaceContainerHigh = lerp(it, s.onSurface, 0.08f), surfaceVariant = lerp(it, s.onSurface, 0.08f)) }
+    pick(ColorSlot.Text)?.let { s = s.copy(onBackground = it, onSurface = it, onSurfaceVariant = it.copy(alpha = 0.65f)) }
+    return s
+}
+
 @Composable
-fun JotfileTheme(mode: ThemeMode = ThemeMode.System, content: @Composable () -> Unit) {
+fun JotfileTheme(mode: ThemeMode = ThemeMode.System, settings: AppSettings? = null, content: @Composable () -> Unit) {
     val system = isSystemInDarkTheme()
     val dark = when (mode) { ThemeMode.System -> system; ThemeMode.Light -> false; ThemeMode.Dark -> true }
     // The accent has a light and a dark value; pick by the chosen theme, not by the phone's.
@@ -69,5 +92,8 @@ fun JotfileTheme(mode: ThemeMode = ThemeMode.System, content: @Composable () -> 
         cfg.uiMode = (cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or (if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
         Color(context.createConfigurationContext(cfg).getColor(R.color.accent))
     }
-    MaterialTheme(colorScheme = if (dark) darkScheme(accent) else lightScheme(accent), typography = interTypography(), content = content)
+    val scheme = (if (dark) darkScheme(accent) else lightScheme(accent)).withOverrides(settings, dark)
+    androidx.compose.runtime.CompositionLocalProvider(LocalDarkTheme provides dark) {
+        MaterialTheme(colorScheme = scheme, typography = interTypography(), content = content)
+    }
 }

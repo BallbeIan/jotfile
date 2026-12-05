@@ -40,6 +40,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.jotfile.notes.AppState
 import app.jotfile.notes.BuildConfig
+import app.jotfile.notes.ColorSlot
+import app.jotfile.core.note.SortOrder
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.TextButton
 import app.jotfile.notes.ListLayout
 import app.jotfile.notes.TextSize
 import app.jotfile.notes.ThemeMode
@@ -53,6 +62,7 @@ fun SettingsScreen(app: AppState) {
     val s = app.settings
     val uri = LocalUriHandler.current
     var showLocation by remember { mutableStateOf(false) }
+    var pickSlot by remember { mutableStateOf<ColorSlot?>(null) }
     BackHandler { app.closeSettings() }
 
     Surface(Modifier.fillMaxSize(), color = scheme.background, contentColor = scheme.onBackground) {
@@ -88,6 +98,17 @@ fun SettingsScreen(app: AppState) {
                         ListLayout.entries.forEach { l -> FilterChip(selected = s.listLayout == l, onClick = { s.changeListLayout(l) }, label = { Text(l.label) }, modifier = Modifier.padding(horizontal = 4.dp)) }
                     }
                     HorizontalDivider(Modifier.padding(start = 16.dp), color = scheme.outlineVariant)
+                    Text("Sort notes by", Modifier.padding(16.dp, 14.dp, 16.dp, 4.dp), fontWeight = FontWeight.Medium)
+                    FlowRow(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+                        SortOrder.entries.forEach { o ->
+                            FilterChip(
+                                selected = app.list.sort == o, onClick = { app.list.changeSort(o) },
+                                label = { Text(when (o) { SortOrder.Modified -> "Date modified"; SortOrder.Created -> "Date created"; SortOrder.Title -> "Title" }) },
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                        }
+                    }
+                    HorizontalDivider(Modifier.padding(start = 16.dp), color = scheme.outlineVariant)
                     Row(Modifier.fillMaxWidth().clickable { s.changeLines(!s.lines) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Lines between notes")
@@ -95,6 +116,24 @@ fun SettingsScreen(app: AppState) {
                         }
                         Switch(checked = s.lines, onCheckedChange = { s.changeLines(it) })
                     }
+                }
+
+                Header("Colours")
+                Card {
+                    val dark = LocalDarkTheme.current
+                    ColorSlot.entries.forEach { slot ->
+                        val now = when (slot) {
+                            ColorSlot.Accent -> scheme.primary; ColorSlot.Background -> scheme.background; ColorSlot.Cards -> scheme.surface
+                            ColorSlot.Text -> scheme.onSurface; ColorSlot.Pencil -> scheme.onPrimary
+                        }
+                        Row(Modifier.fillMaxWidth().clickable { pickSlot = slot }.padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(slot.label, Modifier.weight(1f))
+                            Box(Modifier.size(30.dp).clip(CircleShape).background(now).border(1.dp, scheme.outlineVariant, CircleShape))
+                        }
+                        HorizontalDivider(Modifier.padding(start = 16.dp), color = scheme.outlineVariant)
+                    }
+                    Text("These apply to the ${if (LocalDarkTheme.current) "dark" else "light"} theme you are in now. Folder colours: hold a folder and let go.", Modifier.padding(16.dp, 10.dp), fontSize = 12.sp, color = scheme.onSurfaceVariant)
+                    TextButton(onClick = { s.resetColors(dark) }, Modifier.padding(horizontal = 8.dp)) { Text("Reset all colours in this theme") }
                 }
 
                 Header("Home-screen widget")
@@ -139,6 +178,13 @@ fun SettingsScreen(app: AppState) {
                 Box(Modifier.padding(bottom = 32.dp))
             }
         }
+    }
+    pickSlot?.let { slot ->
+        val dark = LocalDarkTheme.current
+        ColorPickerDialog(slot.label, when (slot) {
+            ColorSlot.Accent -> scheme.primary; ColorSlot.Background -> scheme.background; ColorSlot.Cards -> scheme.surface
+            ColorSlot.Text -> scheme.onSurface; ColorSlot.Pencil -> scheme.onPrimary
+        }, { pickSlot = null }) { c -> s.setColor(slot, dark, c?.toArgb()); pickSlot = null }
     }
     if (showLocation) LocationDialog(app) { showLocation = false }
 }

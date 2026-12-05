@@ -103,6 +103,16 @@ class ListingTest {
         assertEquals("x", st.read("Ideas/Deep2/n.md"))
     }
 
+    @Test fun movingFolders() {
+        st.write("A/n.md", "x"); st.write("B/m.md", "y"); st.write("B/A/old.md", "z")
+        assertNull(repo.moveFolder("A", "A/Sub"), "not into itself")
+        assertNull(repo.moveFolder("A", ""), "already there")
+        assertEquals("B/A 2", repo.moveFolder("A", "B"))
+        assertEquals("x", st.read("B/A 2/n.md"))
+        assertEquals("z", st.read("B/A/old.md"))
+        assertEquals("A 2", repo.moveFolder("B/A 2", ""))
+    }
+
     @Test fun moveKeepsBothWhenNamesClash() {
         st.write("a.md", "one"); st.write("F/a.md", "two"); st.createFolder("F")
         assertEquals("F/a 2.md", repo.moveNote("a.md", "F"))

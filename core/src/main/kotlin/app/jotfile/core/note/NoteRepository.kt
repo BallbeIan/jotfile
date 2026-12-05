@@ -122,6 +122,18 @@ class NoteRepository(
         return if (target != path && storage.rename(path, target)) target else null
     }
 
+    /**
+     * Moves a folder (with everything in it) into [toFolder], renaming it if that folder already has the name.
+     * Returns the new path, or null if nothing changed (same place, or into itself).
+     */
+    fun moveFolder(path: String, toFolder: String): String? {
+        if (toFolder == path || toFolder.startsWith("$path/")) return null
+        if (path.substringBeforeLast('/', "") == toFolder) return null
+        val name = path.substringAfterLast('/')
+        val target = join(toFolder, FileNames.uniqueName(name, namesIn(toFolder), ext = ""))
+        return if (storage.rename(path, target)) target else null
+    }
+
     /** Deletes a folder only if it has nothing in it. */
     fun deleteFolderIfEmpty(path: String): Boolean = storage.list(path).isEmpty() && storage.delete(path)
 

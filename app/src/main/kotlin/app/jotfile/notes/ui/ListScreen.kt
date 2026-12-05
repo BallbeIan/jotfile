@@ -24,11 +24,32 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items as gridItems
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.DriveFileMove
+import androidx.compose.material.icons.outlined.DriveFileRenameOutline
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -81,6 +102,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.jotfile.core.note.FolderRow
@@ -99,7 +121,8 @@ fun ListScreen(app: AppState) {
     val list = app.list
     val scheme = MaterialTheme.colorScheme
     val context = LocalContext.current
-    var sortMenu by remember { mutableStateOf(false) }
+    val drag = remember { DragState() }
+    var fabCenter by remember { mutableStateOf(Offset.Zero) }
     var moreMenu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<ListDialog?>(null) }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -110,6 +133,7 @@ fun ListScreen(app: AppState) {
     LaunchedEffect(list.message) { list.message?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show(); list.consumeMessage() } }
 
     Surface(Modifier.fillMaxSize(), color = scheme.background, contentColor = scheme.onBackground) {
+      Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxSize().nestedScroll(scroll.nestedScrollConnection)) {
                 LargeTopAppBar(
@@ -119,35 +143,35 @@ fun ListScreen(app: AppState) {
                             Modifier.semantics { heading() }, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    navigationIcon = { if (list.folder.isNotEmpty()) IconButton(onClick = { list.up() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
+                    navigationIcon = {
+                        if (list.folder.isNotEmpty()) {
+                            val over = drag.active && drag.hover == DropUp
+                            val grow by animateFloatAsState(if (over) 1.25f else 1f, spring(), label = "up")
+                            IconButton(onClick = { list.up() }, Modifier.dropTarget(drag, DropUp).scale(grow).background(if (over) scheme.primary.copy(alpha = 0.25f) else androidx.compose.ui.graphics.Color.Transparent, androidx.compose.foundation.shape.CircleShape)) {
+                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (drag.active) "Move up one folder" else "Back")
+                            }
+                        }
+                    },
                     actions = {
                     Box {
-                        IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Outlined.Sort, "Sort") }
-                        DropdownMenu(sortMenu, { sortMenu = false }) {
-                            SortOrder.entries.forEach { o ->
-                                DropdownMenuItem(
-                                    text = { Text((if (o == list.sort) "✓ " else "") + when (o) { SortOrder.Modified -> "Date modified"; SortOrder.Created -> "Date created"; SortOrder.Title -> "Title" }) },
-                                    onClick = { sortMenu = false; list.changeSort(o) },
-                                )
-                            }
-                        }
-                    }
-                    Box {
                         IconButton(onClick = { moreMenu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
-                        DropdownMenu(moreMenu, { moreMenu = false }) {
-                            DropdownMenuItem(text = { Text("New folder") }, onClick = { moreMenu = false; dialog = ListDialog.NewFolder })
-                            DropdownMenuItem(text = { Text("Settings") }, onClick = { moreMenu = false; app.openSettings() })
-                            DropdownMenuItem(text = { Text("Trash") }, onClick = { moreMenu = false; app.openTrash() })
-                            if (list.folder.isNotEmpty()) {
-                                DropdownMenuItem(text = { Text("Rename this folder") }, onClick = { moreMenu = false; dialog = ListDialog.RenameFolder })
-                                DropdownMenuItem(text = { Text("Delete this folder") }, onClick = { moreMenu = false; dialog = ListDialog.DeleteFolder })
-                            }
-                            if (BuildConfig.DEBUG) {
-                                DropdownMenuItem(text = { Text("New note: 10,000-word test") }, onClick = { moreMenu = false; app.newStressNote() })
-                                DropdownMenuItem(text = { Text("Create 1,000 test notes") }, onClick = { moreMenu = false; list.createTestNotes(1000) })
-                                DropdownMenuItem(text = { Text("Delete the test notes") }, onClick = { moreMenu = false; list.deleteTestNotes() })
-                            }
-                        }
+                        PillMenu(
+                            moreMenu, { moreMenu = false },
+                            buildList {
+                                add(PillItem(Icons.Outlined.CreateNewFolder, "New folder") { dialog = ListDialog.NewFolder })
+                                add(PillItem(Icons.Outlined.Settings, "Settings") { app.openSettings() })
+                                add(PillItem(Icons.Outlined.Delete, "Trash") { app.openTrash() })
+                                if (list.folder.isNotEmpty()) {
+                                    add(PillItem(Icons.Outlined.DriveFileRenameOutline, "Rename this folder") { dialog = ListDialog.RenameFolder })
+                                    add(PillItem(Icons.Outlined.DeleteForever, "Delete this folder") { dialog = ListDialog.DeleteFolder })
+                                }
+                                if (BuildConfig.DEBUG) {
+                                    add(PillItem(Icons.Outlined.BugReport, "New note: 10,000-word test") { app.newStressNote() })
+                                    add(PillItem(Icons.Outlined.Science, "Create 1,000 test notes") { list.createTestNotes(1000) })
+                                    add(PillItem(Icons.Outlined.CleaningServices, "Delete the test notes") { list.deleteTestNotes() })
+                                }
+                            },
+                        )
                     }
                     },
                     windowInsets = WindowInsets(0),
@@ -169,19 +193,21 @@ fun ListScreen(app: AppState) {
                     }
                 }
 
-                if (list.listing.folders.isNotEmpty() && !list.searching && list.tag == null) FolderStrip(list)
+                if (list.listing.folders.isNotEmpty() && !list.searching && list.tag == null) FolderStrip(list, app, drag) { dialog = ListDialog.FolderColor(it) }
 
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    if (list.searching) SearchResults(list, app) else Notes(list, app) { dialog = it }
+                    if (list.searching) SearchResults(list, app) else Notes(list, app, drag) { dialog = it }
                     FloatingActionButton(
-                        onClick = { app.newNote() },
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(Gap),
+                        onClick = { app.newNoteWithReveal(fabCenter, scheme.onPrimary) },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(Gap).onGloballyPositioned { fabCenter = it.boundsInRoot().center },
                         containerColor = scheme.primary, contentColor = scheme.onPrimary,
                         shape = androidx.compose.foundation.shape.CircleShape,
                     ) { Icon(Icons.Outlined.Edit, "New note") }
                 }
             }
         }
+        if (drag.active) DragGhost(drag)
+      }
     }
 
     when (val d = dialog) {
@@ -196,6 +222,9 @@ fun ListScreen(app: AppState) {
         )
         is ListDialog.MoveNote -> FolderPickerDialog(list.folders, d.note.folder, { dialog = null }) { list.move(d.note, it); dialog = null }
         ListDialog.Location -> LocationDialog(app) { dialog = null }
+        is ListDialog.FolderColor -> ColorPickerDialog(
+            "Colour for “${d.path.substringAfterLast('/')}”", folderColor(d.path, app.settings.folderColors), { dialog = null },
+        ) { c -> app.settings.setFolderColor(d.path, c?.toArgb()); dialog = null }
         null -> {}
     }
 
@@ -221,6 +250,25 @@ sealed interface ListDialog {
     data object DeleteFolder : ListDialog
     class MoveNote(val note: NoteSummary) : ListDialog
     data object Location : ListDialog
+    class FolderColor(val path: String) : ListDialog
+}
+
+/** The picked-up note or folder, following the finger. */
+@Composable
+private fun DragGhost(drag: DragState) {
+    val pop by animateFloatAsState(1.08f, spring(dampingRatio = 0.5f), label = "pickup")
+    Box(
+        Modifier.offset { androidx.compose.ui.unit.IntOffset((drag.pointer.x - 80.dp.toPx()).toInt(), (drag.pointer.y - 28.dp.toPx()).toInt()) }
+            .width(160.dp).scale(pop).shadow(14.dp, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (drag.isFolder) Icon(Icons.Outlined.Folder, null, Modifier.padding(end = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(drag.label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
 }
 
 @Composable
@@ -250,7 +298,7 @@ private fun SearchField(list: ListState) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Notes(list: ListState, app: AppState, show: (ListDialog) -> Unit) {
+private fun Notes(list: ListState, app: AppState, drag: DragState, show: (ListDialog) -> Unit) {
     val l = list.listing
     if (list.loaded && l.folders.isEmpty() && l.pinned.isEmpty() && l.notes.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
@@ -269,11 +317,11 @@ private fun Notes(list: ListState, app: AppState, show: (ListDialog) -> Unit) {
         ) {
             if (l.pinned.isNotEmpty()) {
                 item(span = StaggeredGridItemSpan.FullLine, key = "h:pinned") { SectionLabel("Pinned") }
-                gridItems(l.pinned, key = { "p:" + it.path }) { n -> NoteItem(n, list, app, show, card = true) }
+                gridItems(l.pinned, key = { "p:" + it.path }) { n -> NoteItem(n, list, app, drag, show, card = true) }
             }
             if (l.notes.isNotEmpty()) {
                 item(span = StaggeredGridItemSpan.FullLine, key = "h:notes") { SectionLabel("Notes") }
-                gridItems(l.notes, key = { "n:" + it.path }) { n -> NoteItem(n, list, app, show, card = true) }
+                gridItems(l.notes, key = { "n:" + it.path }) { n -> NoteItem(n, list, app, drag, show, card = true) }
             }
         }
         return
@@ -282,37 +330,47 @@ private fun Notes(list: ListState, app: AppState, show: (ListDialog) -> Unit) {
     LazyColumn(contentPadding = PaddingValues(start = Gap, end = Gap, bottom = 96.dp)) {
         if (l.pinned.isNotEmpty()) {
             item { SectionLabel("Pinned") }
-            groupRows(l.pinned.size, { "p:" + l.pinned[it].path }, lines) { i -> NoteItem(l.pinned[i], list, app, show) }
+            groupRows(l.pinned.size, { "p:" + l.pinned[it].path }, lines) { i -> NoteItem(l.pinned[i], list, app, drag, show) }
         }
         if (l.notes.isNotEmpty()) {
             item { SectionLabel("Notes") }
-            groupRows(l.notes.size, { "n:" + l.notes[it].path }, lines) { i -> NoteItem(l.notes[i], list, app, show) }
+            groupRows(l.notes.size, { "n:" + l.notes[it].path }, lines) { i -> NoteItem(l.notes[i], list, app, drag, show) }
         }
     }
 }
 
-/** Folders along the top: colour-washed tiles with a coloured tab, the note count and the name. */
+/** Folders along the top: colour-washed tiles with a coloured tab, the note count and the name. Notes and folders can be dropped on them. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FolderStrip(list: ListState) {
+private fun FolderStrip(list: ListState, app: AppState, drag: DragState, pickColor: (String) -> Unit) {
+    var menuFor by remember { mutableStateOf<String?>(null) }
     LazyRow(contentPadding = PaddingValues(horizontal = Gap, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(list.listing.folders, key = { it.path }) { f ->
-            val c = folderColor(f.path)
+            val c = folderColor(f.path, app.settings.folderColors)
             val shape = RoundedCornerShape(22.dp)
-            Column(
-                Modifier.width(118.dp).height(104.dp).clip(shape)
-                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(c.copy(alpha = 0.34f), c.copy(alpha = 0.12f))))
-                    .semantics(mergeDescendants = true) {}
-                    .combinedClickable(onClickLabel = "Open folder", onClick = { list.openFolder(f.path) })
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(26.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(c))
-                    Spacer(Modifier.weight(1f))
-                    Text(f.noteCount.toString(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+            val over = drag.active && drag.hover == f.path
+            val grow by animateFloatAsState(if (over) 1.1f else 1f, spring(dampingRatio = 0.55f), label = "tile")
+            val lifted = drag.active && drag.isFolder && drag.path == f.path
+            Box {
+                Column(
+                    Modifier.width(118.dp).height(104.dp).scale(grow).alpha(if (lifted) 0.35f else 1f).clip(shape)
+                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(c.copy(alpha = if (over) 0.6f else 0.34f), c.copy(alpha = if (over) 0.3f else 0.12f))))
+                        .then(if (over) Modifier.border(2.dp, c, shape) else Modifier)
+                        .dropTarget(drag, f.path)
+                        .semantics(mergeDescendants = true) {}
+                        .combinedClickable(onClickLabel = "Open folder", onClick = { list.openFolder(f.path) })
+                        .dragSource(drag, f.path, f.name, true, onDrop = { t -> list.moveFolder(f.path, if (t == DropUp) f.path.substringBeforeLast('/', "").substringBeforeLast('/', "") else t) }, onHold = { menuFor = f.path })
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(26.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(c))
+                        Spacer(Modifier.weight(1f))
+                        Text(f.noteCount.toString(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                    }
+                    Text(f.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                Text(f.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                PillMenu(menuFor == f.path, { menuFor = null }, listOf(PillItem(Icons.Outlined.Palette, "Folder colour") { pickColor(f.path) }))
             }
         }
     }
@@ -342,18 +400,19 @@ private fun androidx.compose.foundation.lazy.LazyListScope.groupRows(count: Int,
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NoteItem(n: NoteSummary, list: ListState, app: AppState, show: (ListDialog) -> Unit, card: Boolean = false) {
+private fun NoteItem(n: NoteSummary, list: ListState, app: AppState, drag: DragState, show: (ListDialog) -> Unit, card: Boolean = false) {
     var menu by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
     val date = formatDate(LocalContext.current, n.modifiedMillis)
-    Box(if (card) Modifier.clip(RoundedCornerShape(22.dp)).background(scheme.surfaceContainer) else Modifier) {
+    val lifted = drag.active && !drag.isFolder && drag.path == n.path
+    Box(if (card) Modifier.alpha(if (lifted) 0.35f else 1f).clip(RoundedCornerShape(22.dp)).background(scheme.surfaceContainer) else Modifier.alpha(if (lifted) 0.35f else 1f)) {
         Column(
             Modifier.fillMaxWidth().semantics(mergeDescendants = true) { if (n.pinned) stateDescription = "Pinned" }
                 .combinedClickable(
                     onClickLabel = if (n.conflictOf != null) "Compare versions" else "Open note",
                     onClick = { if (n.conflictOf != null) app.openConflict(n.path) else app.openNote(n.path) },
-                    onLongClickLabel = "Note actions", onLongClick = { menu = true },
                 )
+                .dragSource(drag, n.path, n.title, false, onDrop = { t -> list.move(n, if (t == DropUp) list.folder.substringBeforeLast('/', "") else t) }, onHold = { menu = true })
                 .padding(horizontal = 16.dp, vertical = if (card) 16.dp else 12.dp),
         ) {
             if (card) {
@@ -377,11 +436,14 @@ private fun NoteItem(n: NoteSummary, list: ListState, app: AppState, show: (List
                 Icon(Icons.Filled.PushPin, null, Modifier.padding(top = 4.dp).size(14.dp), tint = scheme.primary)
             }
         }
-        DropdownMenu(menu, { menu = false }) {
-            DropdownMenuItem(text = { Text(if (n.pinned) "Unpin" else "Pin") }, onClick = { menu = false; list.togglePin(n) })
-            DropdownMenuItem(text = { Text("Move to folder…") }, onClick = { menu = false; show(ListDialog.MoveNote(n)) })
-            DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; list.moveToTrash(n) })
-        }
+        PillMenu(
+            menu, { menu = false },
+            listOf(
+                PillItem(Icons.Outlined.PushPin, if (n.pinned) "Unpin" else "Pin") { list.togglePin(n) },
+                PillItem(Icons.Outlined.DriveFileMove, "Move to folder") { show(ListDialog.MoveNote(n)) },
+                PillItem(Icons.Outlined.Delete, "Delete") { list.moveToTrash(n) },
+            ),
+        )
     }
 }
 

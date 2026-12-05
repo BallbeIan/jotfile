@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity(), AppHost {
                 val bar = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle = bar, navigationBarStyle = bar)
             }
-            JotfileTheme(mode) { AppRoot(app) }
+            JotfileTheme(mode, app.settings) { AppRoot(app) }
         }
         if (savedInstanceState == null) handle(intent)
     }

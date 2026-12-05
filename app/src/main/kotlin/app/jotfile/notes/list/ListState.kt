@@ -153,7 +153,7 @@ class ListState(
         background {
             try {
                 val renamed = repo.renameFolder(current, name)
-                main.post { if (renamed != null && folder == current) folder = renamed }
+                main.post { if (renamed != null) { folderMoved(current, renamed); if (folder == current) folder = renamed } }
             } catch (e: Exception) { post("Couldn't rename the folder: ${e.message}") }
             refresh()
         }
@@ -169,7 +169,15 @@ class ListState(
 
     fun togglePin(n: NoteSummary) = change { repo.setPinned(n.path, !n.pinned) }
     fun moveToTrash(n: NoteSummary) = change { repo.trash(n.path); post("“${n.title}” moved to the trash") }
-    fun move(n: NoteSummary, toFolder: String) = change { repo.moveNote(n.path, toFolder) }
+    fun move(n: NoteSummary, toFolder: String) = change { repo.moveNote(n.path, toFolder); post("Moved “${n.title}” to ${toFolder.ifEmpty { "Notes" }.substringAfterLast('/')}") }
+    fun moveFolder(path: String, toFolder: String) = change {
+        val moved = repo.moveFolder(path, toFolder)
+        if (moved != null) { main.post { folderMoved(path, moved) }; post("Moved “${path.substringAfterLast('/')}” to ${toFolder.ifEmpty { "Notes" }.substringAfterLast('/')}") }
+        else post("Couldn't move that folder there")
+    }
+
+    /** Called when a folder gets a new path (rename or move), so things keyed by path can follow it. */
+    var folderMoved: (from: String, to: String) -> Unit = { _, _ -> }
 
     fun loadTrash() = background { val t = repo.listTrash(); main.post { trash = t } }
     fun restore(n: NoteFile) = change { repo.restore(n.path); post("Restored") }.also { loadTrash() }
