@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.outlined.Edit
@@ -235,12 +236,12 @@ private fun SearchField(list: ListState) {
         leadingIcon = { Icon(Icons.Outlined.Search, null) },
         trailingIcon = { if (list.query.isNotEmpty()) IconButton(onClick = { list.changeQuery("") }) { Icon(Icons.Outlined.Close, "Clear search") } },
         singleLine = true,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(50),
         colors = TextFieldDefaults.colors(
             focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
             unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { list.changeQuery(list.query) }),
@@ -264,7 +265,7 @@ private fun Notes(list: ListState, app: AppState, show: (ListDialog) -> Unit) {
         LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Adaptive(170.dp),
             contentPadding = PaddingValues(start = Gap, end = Gap, bottom = 96.dp),
-            verticalItemSpacing = 10.dp, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalItemSpacing = 12.dp, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (l.pinned.isNotEmpty()) {
                 item(span = StaggeredGridItemSpan.FullLine, key = "h:pinned") { SectionLabel("Pinned") }
@@ -290,23 +291,28 @@ private fun Notes(list: ListState, app: AppState, show: (ListDialog) -> Unit) {
     }
 }
 
-/** Folders along the top, each with its own colour. */
+/** Folders along the top: colour-washed tiles with a coloured tab, the note count and the name. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FolderStrip(list: ListState) {
-    LazyRow(contentPadding = PaddingValues(horizontal = Gap, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyRow(contentPadding = PaddingValues(horizontal = Gap, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(list.listing.folders, key = { it.path }) { f ->
             val c = folderColor(f.path)
-            Row(
-                Modifier.clip(RoundedCornerShape(16.dp)).background(c.copy(alpha = 0.16f))
+            val shape = RoundedCornerShape(22.dp)
+            Column(
+                Modifier.width(118.dp).height(104.dp).clip(shape)
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(c.copy(alpha = 0.34f), c.copy(alpha = 0.12f))))
                     .semantics(mergeDescendants = true) {}
                     .combinedClickable(onClickLabel = "Open folder", onClick = { list.openFolder(f.path) })
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Icon(Icons.Outlined.Folder, null, Modifier.size(20.dp), tint = c)
-                Text(f.name, Modifier.padding(start = 8.dp).widthIn(max = 160.dp), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(f.noteCount.toString(), Modifier.padding(start = 8.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(26.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(c))
+                    Spacer(Modifier.weight(1f))
+                    Text(f.noteCount.toString(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                }
+                Text(f.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -314,7 +320,7 @@ private fun FolderStrip(list: ListState) {
 
 @Composable
 private fun SectionLabel(text: String) {
-    Text(text.uppercase(), Modifier.padding(start = 12.dp, top = 20.dp, bottom = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(text, Modifier.padding(start = 4.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /**
@@ -323,7 +329,7 @@ private fun SectionLabel(text: String) {
  */
 private fun androidx.compose.foundation.lazy.LazyListScope.groupRows(count: Int, key: (Int) -> Any, lines: Boolean = true, row: @Composable (Int) -> Unit) {
     items(count, key = key) { i ->
-        val r = 14.dp
+        val r = 20.dp
         val shape = RoundedCornerShape(topStart = if (i == 0) r else 0.dp, topEnd = if (i == 0) r else 0.dp, bottomStart = if (i == count - 1) r else 0.dp, bottomEnd = if (i == count - 1) r else 0.dp)
         Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Column {
@@ -338,20 +344,38 @@ private fun androidx.compose.foundation.lazy.LazyListScope.groupRows(count: Int,
 @Composable
 private fun NoteItem(n: NoteSummary, list: ListState, app: AppState, show: (ListDialog) -> Unit, card: Boolean = false) {
     var menu by remember { mutableStateOf(false) }
-    Box(if (card) Modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer) else Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val date = formatDate(LocalContext.current, n.modifiedMillis)
+    Box(if (card) Modifier.clip(RoundedCornerShape(22.dp)).background(scheme.surfaceContainer) else Modifier) {
         Column(
-            Modifier.fillMaxWidth().semantics(mergeDescendants = true) { if (n.pinned) stateDescription = "Pinned" }.combinedClickable(onClickLabel = if (n.conflictOf != null) "Compare versions" else "Open note", onClick = { if (n.conflictOf != null) app.openConflict(n.path) else app.openNote(n.path) }, onLongClickLabel = "Note actions", onLongClick = { menu = true }).padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().semantics(mergeDescendants = true) { if (n.pinned) stateDescription = "Pinned" }
+                .combinedClickable(
+                    onClickLabel = if (n.conflictOf != null) "Compare versions" else "Open note",
+                    onClick = { if (n.conflictOf != null) app.openConflict(n.path) else app.openNote(n.path) },
+                    onLongClickLabel = "Note actions", onLongClick = { menu = true },
+                )
+                .padding(horizontal = 16.dp, vertical = if (card) 16.dp else 12.dp),
         ) {
-            val date = formatDate(LocalContext.current, n.modifiedMillis)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (n.pinned) Icon(Icons.Filled.PushPin, null, Modifier.padding(end = 6.dp), tint = MaterialTheme.colorScheme.primary)
-                Text(n.title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = if (card) 2 else 1, overflow = TextOverflow.Ellipsis)
-                if (!card) Text(date, Modifier.padding(start = 8.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (card) {
+                Text(n.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (n.preview.isNotEmpty()) Text(n.preview, Modifier.padding(top = 6.dp), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 6, overflow = TextOverflow.Ellipsis, color = scheme.onSurfaceVariant)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(n.title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(date, Modifier.padding(start = 8.dp), fontSize = 12.sp, color = scheme.onSurfaceVariant)
+                }
+                if (n.preview.isNotEmpty()) Text(n.preview, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = scheme.onSurfaceVariant)
             }
-            if (n.preview.isNotEmpty()) Text(n.preview, Modifier.padding(top = if (card) 4.dp else 0.dp), fontSize = 14.sp, maxLines = if (card) 6 else 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (card) Text(date, Modifier.padding(top = 8.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (n.conflictOf != null) Text("Conflicted copy of ${n.conflictOf} · tap to compare", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
-            if (n.tags.isNotEmpty()) Text(n.tags.joinToString("  ") { "#$it" }, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
+            if (n.conflictOf != null) Text("Conflicted copy of ${n.conflictOf} · tap to compare", Modifier.padding(top = 4.dp), fontSize = 12.sp, color = scheme.error)
+            if (n.tags.isNotEmpty()) Text(n.tags.joinToString("  ") { "#$it" }, Modifier.padding(top = 6.dp), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = scheme.primary)
+            if (card) {
+                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(date, Modifier.weight(1f), fontSize = 12.sp, color = scheme.onSurfaceVariant)
+                    if (n.pinned) Icon(Icons.Filled.PushPin, null, Modifier.size(14.dp), tint = scheme.primary)
+                }
+            } else if (n.pinned) {
+                Icon(Icons.Filled.PushPin, null, Modifier.padding(top = 4.dp).size(14.dp), tint = scheme.primary)
+            }
         }
         DropdownMenu(menu, { menu = false }) {
             DropdownMenuItem(text = { Text(if (n.pinned) "Unpin" else "Pin") }, onClick = { menu = false; list.togglePin(n) })

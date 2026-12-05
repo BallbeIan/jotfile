@@ -21,7 +21,7 @@ class AppSettings(context: Context) {
         private set
     var textSize by mutableStateOf(runCatching { TextSize.valueOf(prefs.getString(TEXT, "") ?: "") }.getOrDefault(TextSize.Default))
         private set
-    var listLayout by mutableStateOf(runCatching { ListLayout.valueOf(prefs.getString(LAYOUT, "") ?: "") }.getOrDefault(ListLayout.List))
+    var listLayout by mutableStateOf(runCatching { ListLayout.valueOf(prefs.getString(LAYOUT, "") ?: "") }.getOrDefault(ListLayout.Grid))
         private set
     var lines by mutableStateOf(prefs.getBoolean(LINES, true))
         private set

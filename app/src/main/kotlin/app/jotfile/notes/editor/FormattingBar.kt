@@ -37,7 +37,7 @@ import app.jotfile.notes.R
 
 @Composable
 fun FormattingBar(state: EditorState, modifier: Modifier = Modifier) {
-    Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+    Surface(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.surface, shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp), tonalElevation = 0.dp) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
             TextButton(stringResource(R.string.fmt_heading), "H", FontWeight.Bold) { state.apply(Formatting::cycleHeading) }
             TextButton(stringResource(R.string.fmt_bold), "B", FontWeight.Bold) { state.apply { Formatting.toggleWrap(it, "**") } }

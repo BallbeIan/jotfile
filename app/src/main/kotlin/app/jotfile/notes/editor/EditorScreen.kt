@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
@@ -80,7 +81,7 @@ fun EditorScreen(state: EditorState, textSp: Float, onBack: () -> Unit, onDelete
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { state.hideKeyboard(); onBack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to notes") }
                 Column(Modifier.weight(1f)) {
-                    Text(state.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(state.title, style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     // Save state, and the prototype timing read-out. It lives up here because the editor view is drawn
                     // above anything below it.
                     val line = listOf(state.status, if (BuildConfig.DEBUG && showTiming) state.timing else "").filter { it.isNotEmpty() }.joinToString(" · ")
@@ -109,7 +110,7 @@ fun EditorScreen(state: EditorState, textSp: Float, onBack: () -> Unit, onDelete
 
             // Wide screens (tablets, foldables): keep a readable column in the middle.
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.widthIn(max = 720.dp).fillMaxSize().background(scheme.surface)) {
+                Box(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 8.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).background(scheme.surface)) {
                     val text = scheme.onSurface.toArgb()
                     val accent = scheme.primary.toArgb()
                     AndroidView(

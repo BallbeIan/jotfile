@@ -26,18 +26,22 @@ val Inter = FontFamily(
     Font(R.font.inter_bold_italic, FontWeight.Bold, FontStyle.Italic),
 )
 
-// iOS-style grouped colours: a grey page with white (or dark grey) surfaces.
+// A warm "paper" palette: an off-white (or warm near-black) page with slightly lighter cards that sit on it.
 private fun lightScheme(accent: Color) = lightColorScheme(
     primary = accent, onPrimary = Color.White,
-    background = Color(0xFFF2F2F7), onBackground = Color(0xFF111111),
-    surface = Color.White, onSurface = Color(0xFF111111),
-    surfaceVariant = Color(0xFFE9E9EE), onSurfaceVariant = Color(0xFF6B6B70),
+    background = Color(0xFFF6F3EE), onBackground = Color(0xFF1C1917),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF1C1917),
+    surfaceVariant = Color(0xFFEAE5DD), onSurfaceVariant = Color(0xFF6F6a63),
+    surfaceContainer = Color(0xFFFFFFFF), surfaceContainerHigh = Color(0xFFEFEBE4),
+    outlineVariant = Color(0xFFE3DED5),
 )
 private fun darkScheme(accent: Color) = darkColorScheme(
-    primary = accent, onPrimary = Color.Black,
-    background = Color.Black, onBackground = Color(0xFFF2F2F2),
-    surface = Color(0xFF1C1C1E), onSurface = Color(0xFFF2F2F2),
-    surfaceVariant = Color(0xFF2C2C2E), onSurfaceVariant = Color(0xFF9A9AA0),
+    primary = accent, onPrimary = Color(0xFF1C1917),
+    background = Color(0xFF100F0E), onBackground = Color(0xFFF2EFEA),
+    surface = Color(0xFF1B1917), onSurface = Color(0xFFF2EFEA),
+    surfaceVariant = Color(0xFF2A2724), onSurfaceVariant = Color(0xFFA19B93),
+    surfaceContainer = Color(0xFF1E1C1A), surfaceContainerHigh = Color(0xFF2A2724),
+    outlineVariant = Color(0xFF34302C),
 )
 
 private fun interTypography(): Typography {
