@@ -79,6 +79,7 @@ class MdMetricSpan(override val kind: SpanKind, private val theme: MdTheme) : Me
         }
     }
 
+    @android.annotation.SuppressLint("WrongConstant")   // flag is always Typeface.BOLD or ITALIC
     private fun style(tp: TextPaint, flag: Int) {
         val base = tp.typeface ?: Typeface.DEFAULT
         tp.typeface = Typeface.create(base, base.style or flag)
@@ -107,6 +108,7 @@ class MdPaintSpan(override val kind: SpanKind, private val theme: MdTheme) : Cha
  * lines are compared with a fresh scan; scrolling styles newly visible text. Edits that touch a code fence or
  * front matter delimiter compare the whole styled range, since they can restyle lines further down.
  */
+@android.annotation.SuppressLint("WrongConstant")   // Layout.BREAK_STRATEGY_SIMPLE is the same value as the LineBreaker one lint wants
 class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(context) {
     interface Host {
         fun onUserEdit(text: String, selStart: Int, selEnd: Int)

@@ -16,6 +16,9 @@ import app.jotfile.core.note.SortOrder
 import app.jotfile.core.note.TagCount
 import app.jotfile.notes.index.NoteIndex
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import android.os.SystemClock
+import app.jotfile.core.storage.NotUtf8Exception
 
 class SearchResult(val note: NoteSummary, val snippet: String)
 
@@ -50,6 +53,15 @@ class ListState(
         private set
     var message by mutableStateOf<String?>(null)
         private set
+    /** "Indexing 340 of 1,000" while the first scan of a big folder runs, else empty. */
+    var indexing by mutableStateOf("")
+        private set
+    /** Debug read-out of the last scan. */
+    var scanInfo by mutableStateOf("")
+        private set
+    /** Why the notes folder can't be used, if it can't. */
+    var problem by mutableStateOf<String?>(null)
+        private set
 
     private var all: List<NoteSummary> = emptyList()
     private val worker = Executors.newSingleThreadExecutor()
@@ -58,18 +70,37 @@ class ListState(
 
     val searching get() = query.isNotBlank()
 
+    private val queued = AtomicBoolean(false)
+
     /** Rescans the files into the index and redraws. Call on start, when returning to the app, and after changes. */
-    fun refresh() = background {
-        index.sync(repo)
-        val summaries = index.all()
-        val dirs = repo.listFolders()
-        main.post {
-            all = summaries
-            folders = dirs
-            if (folder.isNotEmpty() && folder !in dirs) folder = ""
-            loaded = true
-            recompute()
-            if (searching) search()
+    fun refresh(problemCheck: (() -> String?)? = null) {
+        if (!queued.compareAndSet(false, true)) return   // one is already waiting: it will see the latest files
+        background {
+            queued.set(false)
+            val t0 = SystemClock.elapsedRealtime()
+            val found = problemCheck?.invoke()
+            if (found != null) { main.post { problem = found; loaded = true }; return@background }
+            if (problemCheck != null) main.post { problem = null }
+            else if (problem != null) return@background   // can't reach the folder: only a checked refresh may retry
+            if (!loaded) {
+                // Show what was indexed last time straight away; the scan below brings it up to date.
+                val cached = index.all()
+                if (cached.isNotEmpty()) main.post { if (!loaded) { all = cached; recompute() } }
+            }
+            val changed = index.sync(repo) { done, total -> main.post { indexing = "Indexing $done of $total notes…" } }
+            val summaries = index.all()
+            val dirs = repo.listFolders()
+            val ms = SystemClock.elapsedRealtime() - t0
+            main.post {
+                all = summaries
+                folders = dirs
+                if (folder.isNotEmpty() && folder !in dirs) folder = ""
+                loaded = true
+                indexing = ""
+                scanInfo = "${summaries.size} notes · scan ${ms} ms" + if (changed) " (changed)" else ""
+                recompute()
+                if (searching) search()
+            }
         }
     }
 
@@ -145,7 +176,36 @@ class ListState(
     fun deleteForever(n: NoteFile) = change { repo.deleteForever(n.path) }.also { loadTrash() }
     fun emptyTrash() = change { repo.emptyTrash() }.also { loadTrash() }
 
+    /** Debug: writes [count] notes into a folder "Stress test", for trying a big collection. */
+    fun createTestNotes(count: Int) = background {
+        val st = repo.storage
+        st.createFolder("Stress test")
+        val t0 = SystemClock.elapsedRealtime()
+        val words = listOf("alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet", "kilo", "lima")
+        for (i in 1..count) {
+            val body = StringBuilder("# Test note ").append(i).append("\n\n")
+            for (w in 0 until 80) body.append(words[(i * 7 + w * 3) % words.size]).append(if (w % 12 == 11) "\n" else " ")
+            if (i % 100 == 0) body.append("\nneedle").append(i).append("\n")
+            st.createExclusive("Stress test/Test note %04d.md".format(i), body.toString())
+            if (i % 50 == 0) main.post { indexing = "Writing test notes $i of $count…" }
+        }
+        main.post { message = "Wrote $count notes in ${SystemClock.elapsedRealtime() - t0} ms. Search for needle500 to find one." }
+        main.post { indexing = "" }
+        refresh()
+    }
+
+    fun deleteTestNotes() = background {
+        val st = repo.storage
+        for (e in st.list("Stress test")) st.delete("Stress test/${e.name}")
+        st.delete("Stress test")
+        if (st.list("Stress test").isEmpty()) main.post { message = "Test notes deleted" }
+        refresh()
+    }
+
     fun consumeMessage() { message = null }
+
+    /** Shows a message to the user (a toast). */
+    fun report(text: String) = post(text)
 
     private fun post(text: String) { main.post { message = text } }
 

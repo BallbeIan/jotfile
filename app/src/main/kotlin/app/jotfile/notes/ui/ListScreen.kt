@@ -1,5 +1,6 @@
 package app.jotfile.notes.ui
 
+import android.net.Uri
 import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -111,6 +112,7 @@ fun ListScreen(app: AppState) {
                         IconButton(onClick = { moreMenu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
                         DropdownMenu(moreMenu, { moreMenu = false }) {
                             DropdownMenuItem(text = { Text("New folder") }, onClick = { moreMenu = false; dialog = ListDialog.NewFolder })
+                            DropdownMenuItem(text = { Text("Notes location…") }, onClick = { moreMenu = false; dialog = ListDialog.Location })
                             DropdownMenuItem(text = { Text("Trash") }, onClick = { moreMenu = false; app.openTrash() })
                             if (list.folder.isNotEmpty()) {
                                 DropdownMenuItem(text = { Text("Rename this folder") }, onClick = { moreMenu = false; dialog = ListDialog.RenameFolder })
@@ -118,10 +120,16 @@ fun ListScreen(app: AppState) {
                             }
                             if (BuildConfig.DEBUG) {
                                 DropdownMenuItem(text = { Text("New note: 10,000-word test") }, onClick = { moreMenu = false; app.newStressNote() })
+                                DropdownMenuItem(text = { Text("Create 1,000 test notes") }, onClick = { moreMenu = false; list.createTestNotes(1000) })
+                                DropdownMenuItem(text = { Text("Delete the test notes") }, onClick = { moreMenu = false; list.deleteTestNotes() })
                             }
                         }
                     }
                 }
+
+                list.problem?.let { why -> ProblemView(app, why); return@Column }
+                if (list.indexing.isNotEmpty()) Text(list.indexing, Modifier.padding(horizontal = Gap), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                if (BuildConfig.DEBUG && list.scanInfo.isNotEmpty()) Text(list.scanInfo, Modifier.padding(horizontal = Gap), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                 SearchField(list)
 
@@ -156,7 +164,42 @@ fun ListScreen(app: AppState) {
             dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } },
         )
         is ListDialog.MoveNote -> FolderPickerDialog(list.folders, d.note.folder, { dialog = null }) { list.move(d.note, it); dialog = null }
+        ListDialog.Location -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text("Where your notes are kept") },
+            text = {
+                Column {
+                    Text(app.locationName, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Notes are plain .md files. Pick a folder on your phone, SD card or a synced folder (for example one a sync app watches) and Jotfile will read and write the files there. Notes you already have are not touched; you can copy them to the new folder.",
+                        Modifier.padding(top = 8.dp), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { dialog = null; app.chooseFolder() }) { Text("Choose a folder…") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { dialog = null }) { Text("Close") }
+                    TextButton(onClick = { dialog = null; app.switchLocation(null, copy = false) }) { Text("Use private storage") }
+                }
+            },
+        )
         null -> {}
+    }
+
+    app.pendingFolder?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { app.pendingFolder = null },
+            title = { Text("Use this folder?") },
+            text = { Text(Uri.decode(uri.lastPathSegment ?: uri.toString()) + "\n\nCopying adds your current notes to it without overwriting anything. Without copying, the notes you have now stay where they are and you can switch back any time.") },
+            confirmButton = { TextButton(onClick = { app.switchLocation(uri, copy = true) }) { Text("Copy notes and switch") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { app.pendingFolder = null }) { Text("Cancel") }
+                    TextButton(onClick = { app.switchLocation(uri, copy = false) }) { Text("Just switch") }
+                }
+            },
+        )
     }
 }
 
@@ -165,6 +208,7 @@ sealed interface ListDialog {
     data object RenameFolder : ListDialog
     data object DeleteFolder : ListDialog
     class MoveNote(val note: NoteSummary) : ListDialog
+    data object Location : ListDialog
 }
 
 @Composable
@@ -255,7 +299,7 @@ private fun NoteItem(n: NoteSummary, list: ListState, app: AppState, show: (List
     var menu by remember { mutableStateOf(false) }
     Box {
         Column(
-            Modifier.fillMaxWidth().combinedClickable(onClick = { app.openNote(n.path) }, onLongClick = { menu = true }).padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().combinedClickable(onClick = { if (n.conflictOf != null) app.openConflict(n.path) else app.openNote(n.path) }, onLongClick = { menu = true }).padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (n.pinned) Icon(Icons.Filled.PushPin, null, Modifier.padding(end = 6.dp), tint = MaterialTheme.colorScheme.primary)
@@ -263,7 +307,7 @@ private fun NoteItem(n: NoteSummary, list: ListState, app: AppState, show: (List
                 Text(formatDate(LocalContext.current, n.modifiedMillis), Modifier.padding(start = 8.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (n.preview.isNotEmpty()) Text(n.preview, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (n.conflictOf != null) Text("Conflicted copy of ${n.conflictOf}", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+            if (n.conflictOf != null) Text("Conflicted copy of ${n.conflictOf} · tap to compare", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
             if (n.tags.isNotEmpty()) Text(n.tags.joinToString("  ") { "#$it" }, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
         }
         DropdownMenu(menu, { menu = false }) {
@@ -312,5 +356,18 @@ fun formatDate(context: android.content.Context, millis: Long): String {
         DateUtils.isToday(millis) -> DateUtils.formatDateTime(context, millis, DateUtils.FORMAT_SHOW_TIME)
         now - millis < 6 * DateUtils.DAY_IN_MILLIS && millis < now -> DateUtils.formatDateTime(context, millis, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY)
         else -> DateUtils.formatDateTime(context, millis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_YEAR)
+    }
+}
+
+@Composable
+private fun ProblemView(app: AppState, why: String) {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Can't reach your notes", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(why, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(app.locationName, Modifier.padding(top = 4.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Your notes are safe: nothing was changed or deleted.", Modifier.padding(top = 8.dp), fontSize = 14.sp)
+        androidx.compose.material3.Button(onClick = { app.chooseFolder() }, Modifier.padding(top = 16.dp)) { Text("Choose the folder again") }
+        TextButton(onClick = { app.onResume() }) { Text("Try again") }
+        TextButton(onClick = { app.switchLocation(null, copy = false) }) { Text("Use Jotfile's private storage instead") }
     }
 }

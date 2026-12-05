@@ -12,6 +12,8 @@ import app.jotfile.core.note.FileNames
 import app.jotfile.core.note.NoteRepository
 import app.jotfile.core.note.NoteSession
 import app.jotfile.core.note.SaveResult
+import app.jotfile.core.storage.NotUtf8Exception
+import java.util.concurrent.Executors
 
 /** Owns the open note: its text history, undo/redo, formatting actions, tags, pin and autosave. */
 class EditorState(private val repo: NoteRepository) : MarkdownEditText.Host {
@@ -43,6 +45,8 @@ class EditorState(private val repo: NoteRepository) : MarkdownEditText.Host {
     private val handler = Handler(Looper.getMainLooper())
     private val saveSoon = Runnable { flush() }
     private var dirty = false
+    /** All reads and writes of the open note run here, one after another, so typing never waits on storage. */
+    private val saver = Executors.newSingleThreadExecutor()
 
     /** Path of the open note, or null for a new note that has no file yet. */
     val path: String? get() = session?.path
@@ -50,14 +54,19 @@ class EditorState(private val repo: NoteRepository) : MarkdownEditText.Host {
 
     // ---- opening ----
 
-    fun openNote(path: String): Boolean {
+    /** Opens a note (after anything unsaved has been written). [done] gets true once it is showing, false if it could not be opened. */
+    fun openNote(path: String, done: (Boolean) -> Unit) {
         flush()
-        val s = try { repo.open(path) } catch (e: Exception) { message = "Couldn't open that note: ${e.message}"; return false }
-        start(s, s.body, saveNow = false)
-        return true
+        saver.execute {
+            val s = try { repo.open(path) } catch (e: Exception) { handler.post { message = "Couldn't open that note: ${e.message}"; done(false) }; return@execute }
+            handler.post { start(s, s.body, saveNow = false); done(true) }
+        }
     }
 
-    fun newNote(folder: String, body: String = "") = start(repo.newNote(folder), body, saveNow = body.isNotEmpty())
+    fun newNote(folder: String, body: String = "") {
+        flush()
+        start(repo.newNote(folder), body, saveNow = body.isNotEmpty())
+    }
 
     private fun start(s: NoteSession, text: String, saveNow: Boolean) {
         session = s
@@ -89,25 +98,66 @@ class EditorState(private val repo: NoteRepository) : MarkdownEditText.Host {
 
     // ---- saving ----
 
-    /** Saves now if there is anything unsaved. Call when leaving the note or the app. */
+    /** Starts saving anything unsaved, in the background. Call when leaving the note or the app. */
     fun flush() {
         handler.removeCallbacks(saveSoon)
         val s = session ?: return
         if (!dirty) return
-        when (val r = s.save(history.current.text)) {
-            SaveResult.Unchanged, is SaveResult.Saved -> status = SAVED
+        val text = history.current.text
+        dirty = false
+        saver.execute {
+            val r = s.save(text)
+            handler.post { saved(s, r) }
+        }
+    }
+
+    /** Runs [action] on the main thread once every save started so far has finished. */
+    fun afterSaves(action: () -> Unit) { saver.execute { handler.post(action) } }
+
+    /** Blocks until saves started so far are done. Only for the app being paused, where the process may be killed next. */
+    fun flushNow() {
+        flush()
+        try { saver.submit { }.get(5, java.util.concurrent.TimeUnit.SECONDS) } catch (e: Exception) { /* still saving: the save carries on */ }
+    }
+
+    private fun saved(s: NoteSession, r: SaveResult) {
+        when (r) {
+            SaveResult.Unchanged, is SaveResult.Saved -> if (session === s && !dirty) status = SAVED
             is SaveResult.SavedAsConflictCopy -> {
-                status = SAVED
+                if (session === s && !dirty) status = SAVED
                 message = "This note was changed elsewhere. Your version was kept as ${r.path.substringAfterLast('/')}; the other version is untouched."
             }
             is SaveResult.Failed -> {
-                status = "Not saved"
+                if (session === s) { dirty = true; status = "Not saved" }
                 message = "Couldn't save: ${r.error.message ?: r.error::class.simpleName}"
-                return   // stays dirty, so the next edit tries again
+                if (session === s) handler.postDelayed(saveSoon, RETRY_MS)
             }
         }
-        dirty = false
-        title = displayName()
+        if (session === s) title = displayName()
+    }
+
+    /**
+     * The app is back in front while a note is open: if another app changed the file meanwhile and there is nothing
+     * unsaved here, show the new text. With unsaved text the save rules keep both versions instead.
+     */
+    fun checkOutsideChange() {
+        val s = session ?: return
+        val p = s.path ?: return
+        if (dirty) return
+        saver.execute {
+            try {
+                when (s.changedOnDisk()) {
+                    true -> {
+                        val fresh = repo.open(p)
+                        handler.post { if (session === s && !dirty) { start(fresh, fresh.body, saveNow = false); message = "This note was updated by another app" } }
+                    }
+                    null -> handler.post { if (session === s) message = "This note's file was deleted by another app. Your text is still here; saving will put it back." }
+                    false -> {}
+                }
+            } catch (e: NotUtf8Exception) {
+                handler.post { message = "This note's file was replaced by something that isn't text. Your text is kept; nothing was overwritten." }
+            } catch (e: Exception) { /* storage unavailable right now: try again next time */ }
+        }
     }
 
     private fun displayName() = session?.fileName?.let { FileNames.baseOf(it) } ?: NEW_NOTE
@@ -118,43 +168,53 @@ class EditorState(private val repo: NoteRepository) : MarkdownEditText.Host {
 
     fun togglePin() {
         val s = session ?: return
-        s.setPinned(!pinned)
-        pinned = s.pinned
+        val now = !pinned
+        pinned = now
+        saver.execute { s.setPinned(now) }   // same thread as saving, so it can't clash with a save in progress
         markEdited()
     }
 
     fun updateTags(list: List<String>) {
         val s = session ?: return
-        s.setTags(list)
-        tags = s.tags
+        saver.execute { s.setTags(list) }
+        tags = list
         markEdited()
     }
 
-    /** Moves the open note to the trash. Returns false if it has no file yet (nothing to delete). */
-    fun trashOpenNote(): Boolean {
+    /** Moves the open note to the trash, then calls [done] on the main thread. Does nothing if it has no file yet. */
+    fun trashOpenNote(done: () -> Unit) {
         flush()
-        val p = session?.path ?: return false
-        return try { repo.trash(p); session = null; true } catch (e: Exception) { message = "Couldn't delete: ${e.message}"; false }
+        val s = session
+        saver.execute {
+            val p = s?.path
+            var err: String? = null
+            if (p != null) try { repo.trash(p) } catch (e: Exception) { err = "Couldn't delete: ${e.message}" }
+            handler.post { if (err != null) message = err else if (session === s) session = null; done() }
+        }
     }
 
     /** Moves the open note to another folder and keeps editing it there. */
     fun moveOpenNote(toFolder: String) {
         flush()
-        val p = session?.path ?: return
-        try {
-            val moved = repo.moveNote(p, toFolder)
-            val text = history.current.text
-            val s = repo.open(moved)
-            start(s, text, saveNow = false)
-        } catch (e: Exception) { message = "Couldn't move: ${e.message}" }
+        val s = session ?: return
+        saver.execute {
+            val p = s.path ?: return@execute
+            try {
+                val moved = repo.moveNote(p, toFolder)
+                val fresh = repo.open(moved)
+                handler.post { if (session === s) { val text = history.current.text; start(fresh, text, saveNow = text != fresh.body) } }
+            } catch (e: Exception) { handler.post { message = "Couldn't move: ${e.message}" } }
+        }
     }
 
     /** Debug aid: another app changes the open note's file, as a sync tool would. */
     fun simulateOutsideEdit() {
         val p = session?.path ?: run { message = "Type something first so the note has a file"; return }
         val storage = repo.storage
-        storage.read(p)?.let { storage.write(p, it + "\nEdited by another app.\n") }
-        message = "Simulated an outside edit of $p. Now type in the note: it should be kept as a separate copy."
+        saver.execute {
+            storage.read(p)?.let { storage.write(p, it + "\nEdited by another app.\n") }
+            handler.post { message = "Simulated an outside edit. Leave the app and come back (nothing unsaved): it reloads. Or type first: it is kept as a separate copy." }
+        }
     }
 
     // ---- text callbacks ----
@@ -216,5 +276,6 @@ class EditorState(private val repo: NoteRepository) : MarkdownEditText.Host {
         const val SAVED = "Saved"
         const val NEW_NOTE = "New note"
         const val SAVE_DELAY_MS = 800L
+        const val RETRY_MS = 5_000L
     }
 }

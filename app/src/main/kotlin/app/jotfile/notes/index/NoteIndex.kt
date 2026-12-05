@@ -16,7 +16,7 @@ data class SearchHit(val path: String, val snippet: String)
  * A search index over the notes: one row per note plus a full-text table. It only caches what is in the files, so it
  * can be deleted at any time and is rebuilt by [sync]. Nothing here is the source of truth.
  */
-class NoteIndex(context: Context) : SQLiteOpenHelper(context, "note_index.db", null, VERSION) {
+class NoteIndex(context: Context, name: String) : SQLiteOpenHelper(context, name, null, VERSION) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE notes(path TEXT PRIMARY KEY, mtime INTEGER NOT NULL, size INTEGER NOT NULL, title TEXT NOT NULL, " +
@@ -33,7 +33,7 @@ class NoteIndex(context: Context) : SQLiteOpenHelper(context, "note_index.db", n
     }
 
     /** Brings the index in line with the files: re-reads only notes that are new or whose time or size changed. */
-    fun sync(repo: NoteRepository): Boolean {
+    fun sync(repo: NoteRepository, progress: (done: Int, total: Int) -> Unit = { _, _ -> }): Boolean {
         val files = repo.listNotes()
         val known = snapshot()
         val present = files.mapTo(HashSet()) { it.path }
@@ -42,7 +42,8 @@ class NoteIndex(context: Context) : SQLiteOpenHelper(context, "note_index.db", n
         if (stale.isEmpty() && changed.isEmpty()) return false
         batch {
             stale.forEach { remove(it) }
-            for (f in changed) {
+            for ((n, f) in changed.withIndex()) {
+                if (n % 20 == 0) progress(n, changed.size)
                 try {
                     val raw = repo.storage.read(f.path) ?: continue
                     val parsed = NoteFormat.parse(raw)

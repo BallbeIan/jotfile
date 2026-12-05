@@ -27,6 +27,7 @@ class NoteSession internal constructor(
     modifiedAtLoad: Long?,
 ) {
     /** Where the note is saved. Null until a new note has text. */
+    @Volatile
     var path: String? = path
         private set
 
@@ -49,6 +50,16 @@ class NoteSession internal constructor(
 
     fun setTags(tags: List<String>) { frontMatter = fresh().withTags(tags); metaDirty = true }
     fun setPinned(pinned: Boolean) { frontMatter = fresh().withPinned(pinned); metaDirty = true }
+
+    /**
+     * Whether the file now differs from what this session loaded or last wrote (another app changed it).
+     * Null if the file is gone; false for a note that has no file yet. Reads the file.
+     */
+    fun changedOnDisk(): Boolean? {
+        val p = path ?: return false
+        val onDisk = repo.storage.read(p) ?: return null
+        return onDisk != lastRaw
+    }
 
     /** Writes the note if [newBody] or the metadata changed. Safe to call as often as you like. */
     fun save(newBody: String): SaveResult {
