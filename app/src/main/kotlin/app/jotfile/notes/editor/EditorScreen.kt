@@ -68,7 +68,8 @@ fun EditorScreen(state: EditorState, textSp: Float, onBack: () -> Unit, onDelete
         if (state.takeKeyboardRequest()) { kotlinx.coroutines.delay(300); state.showKeyboard() }   // wait for the window to take focus
     }
     BackHandler(onBack = { state.hideKeyboard(); onBack() })
-    DisposableEffect(state) { onDispose { state.detach() } }
+    val mine = remember { arrayOfNulls<MarkdownEditText>(1) }
+    DisposableEffect(state) { onDispose { state.detach(mine[0]) } }
     val context = LocalContext.current
 
     LaunchedEffect(state.message) {
@@ -117,7 +118,7 @@ fun EditorScreen(state: EditorState, textSp: Float, onBack: () -> Unit, onDelete
                         modifier = Modifier.fillMaxSize().clipToBounds(),
                         factory = { ctx ->
                             mdTheme.set(text, accent)
-                            MarkdownEditText(ctx, mdTheme).also { it.setTextColor(text); state.attach(it) }
+                            MarkdownEditText(ctx, mdTheme).also { it.setTextColor(text); mine[0] = it; state.attach(it) }
                         },
                         update = { it.applyColors(text, accent); it.applyTextSize(textSp) },
                     )

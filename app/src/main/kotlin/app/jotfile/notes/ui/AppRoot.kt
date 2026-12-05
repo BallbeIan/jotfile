@@ -8,6 +8,12 @@ import androidx.compose.foundation.background
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -28,12 +34,25 @@ import app.jotfile.notes.editor.EditorScreen
 
 @Composable
 fun AppRoot(app: AppState) {
-    when (app.screen) {
-        Screen.List -> ListScreen(app)
-        Screen.Editor -> EditorScreen(app.editor, app.settings.textSize.sp, onBack = { app.closeEditor() }, onDelete = { app.deleteOpenNote() })
-        Screen.Trash -> TrashScreen(app)
-        Screen.Conflict -> ConflictScreen(app)
-        Screen.Settings -> SettingsScreen(app)
+    AnimatedContent(
+        targetState = app.screen,
+        transitionSpec = {
+            when {
+                // The new-note circle already covers the screen: just cross-fade underneath it.
+                app.reveal != null -> fadeIn(tween(1)) togetherWith fadeOut(tween(1))
+                targetState == Screen.List -> (slideInHorizontally(tween(300)) { -it / 5 } + fadeIn(tween(260))) togetherWith (slideOutHorizontally(tween(300)) { it / 3 } + fadeOut(tween(200)))
+                else -> (slideInHorizontally(tween(300)) { it / 3 } + fadeIn(tween(260))) togetherWith (slideOutHorizontally(tween(300)) { -it / 5 } + fadeOut(tween(200)))
+            }
+        },
+        label = "screen",
+    ) { screen ->
+        when (screen) {
+            Screen.List -> ListScreen(app)
+            Screen.Editor -> EditorScreen(app.editor, app.settings.textSize.sp, onBack = { app.closeEditor() }, onDelete = { app.deleteOpenNote() })
+            Screen.Trash -> TrashScreen(app)
+            Screen.Conflict -> ConflictScreen(app)
+            Screen.Settings -> SettingsScreen(app)
+        }
     }
     RevealOverlay(app)
     app.busy?.let { text ->

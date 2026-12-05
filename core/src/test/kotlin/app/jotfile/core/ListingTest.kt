@@ -49,6 +49,12 @@ class ListingTest {
         assertEquals(now, IsoTime.parse(IsoTime.format(now)))
     }
 
+    @Test fun aBareHeadingMarkerIsAnEmptyNote() {
+        assertTrue(app.jotfile.core.note.NoteFormat.isEmptyBody("# "))
+        assertTrue(app.jotfile.core.note.NoteFormat.isEmptyBody("  \n"))
+        assertFalse(app.jotfile.core.note.NoteFormat.isEmptyBody("# Plan"))
+    }
+
     @Test fun searchQuery() {
         assertEquals("Hel* lo* wor*", SearchQuery.toMatch("  Hel'lo, \"wor"))
         assertEquals("snake* case*", SearchQuery.toMatch("snake_case"))

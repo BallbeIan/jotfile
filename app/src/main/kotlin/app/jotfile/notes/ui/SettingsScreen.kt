@@ -154,8 +154,6 @@ fun SettingsScreen(app: AppState) {
                     Link("Back up all notes…", "Saves a zip of plain .md files") { app.createBackup() }
                     HorizontalDivider(Modifier.padding(start = 16.dp), color = scheme.outlineVariant)
                     Link("Restore from a backup…", "Adds notes from a zip; never overwrites") { app.restoreBackup() }
-                    HorizontalDivider(Modifier.padding(start = 16.dp), color = scheme.outlineVariant)
-                    Link("Trash", "Deleted notes wait here") { app.openTrash() }
                 }
 
                 Header("About")

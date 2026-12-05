@@ -64,7 +64,7 @@ class NoteSession internal constructor(
     /** Writes the note if [newBody] or the metadata changed. Safe to call as often as you like. */
     fun save(newBody: String): SaveResult {
         if (newBody == body && !metaDirty) return SaveResult.Unchanged
-        if (path == null && newBody.isBlank()) return SaveResult.Unchanged
+        if (path == null && NoteFormat.isEmptyBody(newBody)) return SaveResult.Unchanged
         return try { write(newBody) } catch (e: Exception) { SaveResult.Failed(e) }
     }
 

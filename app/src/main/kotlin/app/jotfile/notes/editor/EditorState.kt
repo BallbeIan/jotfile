@@ -70,7 +70,8 @@ class EditorState(private val repo: NoteRepository) : MarkdownEditText.Host {
 
     fun newNote(folder: String, body: String = "") {
         flush()
-        start(repo.newNote(folder), body, saveNow = body.isNotEmpty())
+        // The first line of a note is its title, so a new note starts as a heading.
+        start(repo.newNote(folder), body.ifEmpty { "# " }, saveNow = body.isNotEmpty(), cursorAtEnd = body.isEmpty())
         if (body.isEmpty()) { keyboardWanted = true; keyboardRequest++ }
     }
 
@@ -84,10 +85,11 @@ class EditorState(private val repo: NoteRepository) : MarkdownEditText.Host {
             .showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
     }
 
-    private fun start(s: NoteSession, text: String, saveNow: Boolean) {
+    private fun start(s: NoteSession, text: String, saveNow: Boolean, cursorAtEnd: Boolean = false) {
         session = s
-        history.reset(EditState(text, 0, 0))
-        view?.loadText(text)
+        val at = if (cursorAtEnd) text.length else 0
+        history.reset(EditState(text, at, at))
+        view?.loadText(text, at)
         dirty = saveNow
         title = displayName()
         status = if (s.path == null) "" else SAVED
@@ -115,7 +117,9 @@ class EditorState(private val repo: NoteRepository) : MarkdownEditText.Host {
             .hideSoftInputFromWindow(v.windowToken, 0)
     }
 
-    fun detach() {
+    /** Lets go of the editor view. Pass the view being removed, so a newer view that already took over is left alone. */
+    fun detach(from: MarkdownEditText? = null) {
+        if (from != null && view !== from) return
         hideKeyboard()
         view?.host = null
         view = null

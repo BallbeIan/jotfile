@@ -45,6 +45,9 @@ object NoteFormat {
         (if (bom) BOM.toString() else "") + (frontMatter?.render() ?: "") + body
 
     /** A note's title: its first line with Markdown markers removed. Empty if there is no text. */
+    /** True for nothing, whitespace, or just a bare heading marker such as "# " (what a new note starts with). */
+    fun isEmptyBody(body: String): Boolean = body.isBlank() || body.trim().all { it == '#' }
+
     fun titleOf(body: String): String = titleAndPreview(body, 0).first
 
     /** The title, and a plain-text preview made from the lines after it (at most [previewChars] characters). */

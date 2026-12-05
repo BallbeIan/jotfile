@@ -35,6 +35,13 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.SideEffect
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.draw.alpha
@@ -125,7 +132,6 @@ fun ListScreen(app: AppState) {
     var fabCenter by remember { mutableStateOf(Offset.Zero) }
     var moreMenu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<ListDialog?>(null) }
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     BackHandler(enabled = list.searching || list.folder.isNotEmpty()) {
         if (list.searching) list.changeQuery("") else list.up()
@@ -135,24 +141,20 @@ fun ListScreen(app: AppState) {
     Surface(Modifier.fillMaxSize(), color = scheme.background, contentColor = scheme.onBackground) {
       Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 720.dp).fillMaxSize().nestedScroll(scroll.nestedScrollConnection)) {
-                LargeTopAppBar(
-                    title = {
-                        Text(
-                            if (list.folder.isEmpty()) stringResourceAppName() else list.folder.substringAfterLast('/'),
-                            Modifier.semantics { heading() }, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    navigationIcon = {
-                        if (list.folder.isNotEmpty()) {
+            Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(start = if (list.folder.isEmpty()) Gap else 4.dp, end = 4.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (list.folder.isNotEmpty()) {
                             val over = drag.active && drag.hover == DropUp
                             val grow by animateFloatAsState(if (over) 1.25f else 1f, spring(), label = "up")
                             IconButton(onClick = { list.up() }, Modifier.dropTarget(drag, DropUp).scale(grow).background(if (over) scheme.primary.copy(alpha = 0.25f) else androidx.compose.ui.graphics.Color.Transparent, androidx.compose.foundation.shape.CircleShape)) {
                                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (drag.active) "Move up one folder" else "Back")
                             }
                         }
-                    },
-                    actions = {
+                    Text(
+                        if (list.folder.isEmpty()) stringResourceAppName() else list.folder.substringAfterLast('/'),
+                        Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
                     Box {
                         IconButton(onClick = { moreMenu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
                         PillMenu(
@@ -160,10 +162,10 @@ fun ListScreen(app: AppState) {
                             buildList {
                                 add(PillItem(Icons.Outlined.CreateNewFolder, "New folder") { dialog = ListDialog.NewFolder })
                                 add(PillItem(Icons.Outlined.Settings, "Settings") { app.openSettings() })
-                                add(PillItem(Icons.Outlined.Delete, "Trash") { app.openTrash() })
+                                if (list.folder.isEmpty()) add(PillItem(Icons.Outlined.Delete, "Trash") { app.openTrash() })
                                 if (list.folder.isNotEmpty()) {
-                                    add(PillItem(Icons.Outlined.DriveFileRenameOutline, "Rename this folder") { dialog = ListDialog.RenameFolder })
-                                    add(PillItem(Icons.Outlined.DeleteForever, "Delete this folder") { dialog = ListDialog.DeleteFolder })
+                                    add(PillItem(Icons.Outlined.DriveFileRenameOutline, "Rename this folder") { dialog = ListDialog.RenameFolder(list.folder) })
+                                    add(PillItem(Icons.Outlined.DeleteForever, "Delete this folder") { dialog = ListDialog.DeleteFolder(list.folder) })
                                 }
                                 if (BuildConfig.DEBUG) {
                                     add(PillItem(Icons.Outlined.BugReport, "New note: 10,000-word test") { app.newStressNote() })
@@ -173,11 +175,7 @@ fun ListScreen(app: AppState) {
                             },
                         )
                     }
-                    },
-                    windowInsets = WindowInsets(0),
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = scheme.background, scrolledContainerColor = scheme.background),
-                    scrollBehavior = scroll,
-                )
+                }
 
                 list.problem?.let { why -> ProblemView(app, why); return@Column }
                 if (list.indexing.isNotEmpty()) Text(list.indexing, Modifier.padding(horizontal = Gap), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
@@ -193,10 +191,26 @@ fun ListScreen(app: AppState) {
                     }
                 }
 
-                if (list.listing.folders.isNotEmpty() && !list.searching && list.tag == null) FolderStrip(list, app, drag) { dialog = ListDialog.FolderColor(it) }
-
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    if (list.searching) SearchResults(list, app) else Notes(list, app, drag) { dialog = it }
+                    // Opening a folder slides the new contents in from the right, going up slides them in from the left.
+                    var lastFolder by remember { mutableStateOf(list.folder) }
+                    val deeper = list.folder.length >= lastFolder.length
+                    SideEffect { lastFolder = list.folder }
+                    AnimatedContent(
+                        targetState = list.folder,
+                        transitionSpec = {
+                            val dir = if (deeper) 1 else -1
+                            (slideInHorizontally(tween(260)) { dir * it / 6 } + fadeIn(tween(240))) togetherWith fadeOut(tween(90))
+                        },
+                        label = "folder",
+                    ) { shownFolder ->
+                        androidx.compose.runtime.key(shownFolder) { Column(Modifier.fillMaxSize()) {
+                            if (list.listing.folders.isNotEmpty() && !list.searching && list.tag == null) FolderStrip(list, app, drag) { dialog = it }
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                if (list.searching) SearchResults(list, app) else Notes(list, app, drag) { dialog = it }
+                            }
+                        } }
+                    }
                     FloatingActionButton(
                         onClick = { app.newNoteWithReveal(fabCenter, scheme.onPrimary) },
                         modifier = Modifier.align(Alignment.BottomEnd).padding(Gap).onGloballyPositioned { fabCenter = it.boundsInRoot().center },
@@ -211,13 +225,13 @@ fun ListScreen(app: AppState) {
     }
 
     when (val d = dialog) {
-        ListDialog.NewFolder -> NameDialog("New folder", "", "Create", { dialog = null }) { list.createFolder(it); dialog = null }
-        ListDialog.RenameFolder -> NameDialog("Rename folder", list.folder.substringAfterLast('/'), "Rename", { dialog = null }) { list.renameFolder(it); dialog = null }
-        ListDialog.DeleteFolder -> AlertDialog(
+        ListDialog.NewFolder -> NameDialog("New folder", "", "Create", { dialog = null }, capitalizeWords = true) { list.createFolder(it); dialog = null }
+        is ListDialog.RenameFolder -> NameDialog("Rename folder", d.path.substringAfterLast('/'), "Rename", { dialog = null }, capitalizeWords = true) { list.renameFolder(d.path, it); dialog = null }
+        is ListDialog.DeleteFolder -> AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text("Delete this folder?") },
             text = { Text("Only an empty folder can be deleted.") },
-            confirmButton = { TextButton(onClick = { dialog = null; list.deleteFolder() }) { Text("Delete") } },
+            confirmButton = { TextButton(onClick = { dialog = null; list.deleteFolder(d.path) }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } },
         )
         is ListDialog.MoveNote -> FolderPickerDialog(list.folders, d.note.folder, { dialog = null }) { list.move(d.note, it); dialog = null }
@@ -246,8 +260,8 @@ fun ListScreen(app: AppState) {
 
 sealed interface ListDialog {
     data object NewFolder : ListDialog
-    data object RenameFolder : ListDialog
-    data object DeleteFolder : ListDialog
+    class RenameFolder(val path: String) : ListDialog
+    class DeleteFolder(val path: String) : ListDialog
     class MoveNote(val note: NoteSummary) : ListDialog
     data object Location : ListDialog
     class FolderColor(val path: String) : ListDialog
@@ -342,7 +356,7 @@ private fun Notes(list: ListState, app: AppState, drag: DragState, show: (ListDi
 /** Folders along the top: colour-washed tiles with a coloured tab, the note count and the name. Notes and folders can be dropped on them. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FolderStrip(list: ListState, app: AppState, drag: DragState, pickColor: (String) -> Unit) {
+private fun FolderStrip(list: ListState, app: AppState, drag: DragState, show: (ListDialog) -> Unit) {
     var menuFor by remember { mutableStateOf<String?>(null) }
     LazyRow(contentPadding = PaddingValues(horizontal = Gap, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(list.listing.folders, key = { it.path }) { f ->
@@ -370,7 +384,14 @@ private fun FolderStrip(list: ListState, app: AppState, drag: DragState, pickCol
                     }
                     Text(f.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                PillMenu(menuFor == f.path, { menuFor = null }, listOf(PillItem(Icons.Outlined.Palette, "Folder colour") { pickColor(f.path) }))
+                PillMenu(
+                    menuFor == f.path, { menuFor = null },
+                    listOf(
+                        PillItem(Icons.Outlined.DriveFileRenameOutline, "Rename") { show(ListDialog.RenameFolder(f.path)) },
+                        PillItem(Icons.Outlined.Palette, "Folder colour") { show(ListDialog.FolderColor(f.path)) },
+                        PillItem(Icons.Outlined.DeleteForever, "Delete") { show(ListDialog.DeleteFolder(f.path)) },
+                    ),
+                )
             }
         }
     }

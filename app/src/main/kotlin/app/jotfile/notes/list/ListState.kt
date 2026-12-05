@@ -148,8 +148,7 @@ class ListState(
 
     fun createFolder(name: String) = change { repo.createFolder(folder, name) }.also { }
 
-    fun renameFolder(name: String) {
-        val current = folder
+    fun renameFolder(current: String, name: String) {
         background {
             try {
                 val renamed = repo.renameFolder(current, name)
@@ -159,10 +158,9 @@ class ListState(
         }
     }
 
-    fun deleteFolder() {
-        val current = folder
+    fun deleteFolder(current: String) {
         background {
-            if (repo.deleteFolderIfEmpty(current)) main.post { up() } else post("Only an empty folder can be deleted. Move or delete its notes first.")
+            if (repo.deleteFolderIfEmpty(current)) main.post { if (folder == current) up() } else post("Only an empty folder can be deleted. Move or delete its notes first.")
             refresh()
         }
     }
