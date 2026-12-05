@@ -188,7 +188,7 @@ class NoteRepository(
 
     internal fun namesIn(folder: String): List<String> = storage.list(folder).map { it.name }
 
-    internal fun join(folder: String, name: String) = if (folder.isEmpty()) name else "$folder/$name"
+    internal fun join(folder: String, name: String) = if (folder.isEmpty()) name else if (name.isEmpty()) folder else "$folder/$name"
 
     private companion object {
         const val ATTACHMENTS = "attachments"

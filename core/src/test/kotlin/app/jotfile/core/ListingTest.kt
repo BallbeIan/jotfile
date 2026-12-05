@@ -111,6 +111,12 @@ class ListingTest {
         assertEquals("F/a.md", repo.moveNote("F/a.md", "F"))
     }
 
+    @Test fun trashTopLevelNote() {
+        st.write("Top.md", "x")
+        assertEquals(".trash/Top.md", repo.trash("Top.md"))
+        assertEquals("Top.md", repo.restore(".trash/Top.md"))
+    }
+
     @Test fun trashAndRestore() {
         st.write("Work/Plan.md", "plan")
         val t = repo.trash("Work/Plan.md")
