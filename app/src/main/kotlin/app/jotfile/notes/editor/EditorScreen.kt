@@ -29,11 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.widget.NestedScrollView
-import android.view.ViewGroup
 import androidx.compose.ui.unit.sp
 import app.jotfile.notes.R
 
@@ -69,20 +68,12 @@ fun EditorScreen() {
                     val text = scheme.onSurface.toArgb()
                     val accent = scheme.primary.toArgb()
                     AndroidView(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().clipToBounds(),
                         factory = { ctx ->
                             mdTheme.set(text, accent)
-                            val edit = MarkdownEditText(ctx, mdTheme).also { it.setTextColor(text); state.attach(it) }
-                            // The scroll view gives the editor fling, overscroll and caret-following.
-                            NestedScrollView(ctx).apply {
-                                isFillViewport = true
-                                isVerticalScrollBarEnabled = true
-                                addView(edit, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                                setOnScrollChangeListener(NestedScrollView.OnScrollChangeListener { _, _, _, _, _ -> edit.onParentScrolled() })
-                                tag = edit
-                            }
+                            MarkdownEditText(ctx, mdTheme).also { it.setTextColor(text); state.attach(it) }
                         },
-                        update = { (it.tag as MarkdownEditText).applyColors(text, accent) },
+                        update = { it.applyColors(text, accent) },
                     )
                 }
             }

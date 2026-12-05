@@ -1,7 +1,6 @@
 package app.jotfile.notes.editor
 
 import android.content.Context
-import android.graphics.Rect
 import android.graphics.Typeface
 import android.text.Editable
 import android.text.Layout
@@ -14,9 +13,12 @@ import android.text.style.MetricAffectingSpan
 import android.text.style.UpdateAppearance
 import android.util.TypedValue
 import android.view.Choreographer
+import android.view.GestureDetector
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.OverScroller
 import androidx.core.graphics.ColorUtils
 import app.jotfile.core.edit.EditState
 import app.jotfile.core.markdown.MarkdownScanner
@@ -131,6 +133,7 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
         hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
         inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
             android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        isVerticalScrollBarEnabled = true
         val pad = (16 * resources.displayMetrics.density).toInt()
         setPadding(pad, pad, pad, pad)
         addTextChangedListener(object : TextWatcher {
@@ -252,8 +255,37 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
         for (sp in have.values) e.removeSpan(sp)
     }
 
-    /** Called by the scroll view that holds this editor (an EditText alone can drag but not fling). */
-    fun onParentScrolled() = requestViewportCheck()
+    override fun onScrollChanged(horiz: Int, vert: Int, oldHoriz: Int, oldVert: Int) {
+        super.onScrollChanged(horiz, vert, oldHoriz, oldVert)
+        requestViewportCheck()
+    }
+
+    // An EditText drags but does not fling, so add it: the gesture detector watches the same touches.
+    private val flinger = OverScroller(context)
+    private val flingDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+            val l = layout ?: return false
+            val max = (l.height + compoundPaddingTop + compoundPaddingBottom - height).coerceAtLeast(0)
+            if (max == 0) return false
+            flinger.fling(0, scrollY, 0, -velocityY.toInt(), 0, 0, 0, max)
+            postInvalidateOnAnimation()
+            return false
+        }
+    })
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) flinger.forceFinished(true)
+        flingDetector.onTouchEvent(event)
+        return super.onTouchEvent(event)
+    }
+
+    override fun computeScroll() {
+        super.computeScroll()
+        if (flinger.computeScrollOffset()) {
+            scrollTo(0, flinger.currY)
+            postInvalidateOnAnimation()
+        }
+    }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
@@ -272,11 +304,9 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
         val l = layout ?: return
         val e = text ?: return
         if (loading || e.isEmpty()) return
-        val r = Rect()
-        if (!getLocalVisibleRect(r)) return
-        val top = (r.top - paddingTop).coerceAtLeast(0)
+        val top = (scrollY - compoundPaddingTop).coerceAtLeast(0)
         val v0 = l.getLineStart(l.getLineForVertical(top))
-        val v1 = l.getLineEnd(l.getLineForVertical(r.bottom))
+        val v1 = l.getLineEnd(l.getLineForVertical(top + height))
         if (v0 >= styledFrom && v1 <= styledTo) return
         val margin = maxOf(v1 - v0, MIN_MARGIN_CHARS)
         val from = lineStart(e, (v0 - margin).coerceAtLeast(0))
