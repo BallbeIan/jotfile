@@ -71,6 +71,8 @@ class AppState(private val repo: NoteRepository, index: NoteIndex, prefs: Shared
 
     init {
         list.folderMoved = { from, to -> settings.moveFolderColors(from, to) }
+        editor.noteChoices = { list.allNotes() }
+        editor.noteLinkHandler = { address, text -> openNoteLink(address, text) }
         // First run: a welcome note, so the list is not empty. Only in Jotfile's own storage, never a folder the user chose.
         if (!prefs.getBoolean(SEEDED, false)) {
             prefs.edit().putBoolean(SEEDED, true).apply()
@@ -82,6 +84,16 @@ class AppState(private val repo: NoteRepository, index: NoteIndex, prefs: Shared
     private fun feedEditor() {
         editor.allTags = list.tags.map { it.tag }
         editor.allFolders = list.folders
+    }
+
+    /** A link inside a note was tapped. Notes are found by path first, then by the link's text, since a note's file name follows its title. */
+    fun openNoteLink(address: String, text: String) {
+        val path = app.jotfile.core.edit.NoteLinks.decode(address)
+        val all = list.allNotes()
+        fun bare(p: String) = p.substringAfterLast('/').removeSuffix(".md")
+        val hit = all.firstOrNull { it.path == path } ?: all.firstOrNull { it.title.equals(text, ignoreCase = true) }
+            ?: all.firstOrNull { bare(it.path).equals(bare(path), ignoreCase = true) }
+        if (hit == null) editor.say("Couldn't find that note") else openNote(hit.path)
     }
 
     fun openNote(path: String) { feedEditor(); editor.openNote(path) { ok -> if (ok) screen = Screen.Editor } }

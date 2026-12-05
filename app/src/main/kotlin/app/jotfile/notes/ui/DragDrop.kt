@@ -107,24 +107,30 @@ class PillItem(val icon: ImageVector, val label: String, val onClick: () -> Unit
 
 /** A slim pill with one round icon button per option; the circles pop in one after another. */
 @Composable
-fun PillMenu(expanded: Boolean, onDismiss: () -> Unit, items: List<PillItem>) {
+fun PillMenu(expanded: Boolean, onDismiss: () -> Unit, items: List<PillItem>, horizontal: Boolean = false) {
     DropdownMenu(
         expanded, onDismiss,
         shape = RoundedCornerShape(32.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = 6.dp, tonalElevation = 0.dp,
     ) {
-        Column(Modifier.padding(horizontal = 6.dp)) {
-            items.forEachIndexed { i, item -> PillCircle(i, item) { onDismiss(); item.onClick() } }
+        if (horizontal) {
+            androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 6.dp)) {
+                items.forEachIndexed { i, item -> PillCircle(i, item, horizontal = true) { onDismiss(); item.onClick() } }
+            }
+        } else {
+            Column(Modifier.padding(horizontal = 6.dp)) {
+                items.forEachIndexed { i, item -> PillCircle(i, item) { onDismiss(); item.onClick() } }
+            }
         }
     }
 }
 
 @Composable
-private fun PillCircle(index: Int, item: PillItem, onClick: () -> Unit) {
+private fun PillCircle(index: Int, item: PillItem, horizontal: Boolean = false, onClick: () -> Unit) {
     val pop = remember { Animatable(0f) }
     LaunchedEffect(Unit) { delay(index * 45L); pop.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)) }
     Box(
-        Modifier.padding(vertical = 3.dp).scale(pop.value).size(44.dp).clip(CircleShape)
+        Modifier.padding(horizontal = if (horizontal) 3.dp else 0.dp, vertical = if (horizontal) 0.dp else 3.dp).scale(pop.value).size(44.dp).clip(CircleShape)
             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
             .semantics { contentDescription = item.label }
             .clickable(role = Role.Button, onClick = onClick),

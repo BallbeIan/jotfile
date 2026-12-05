@@ -123,3 +123,32 @@ fun LocationDialog(app: app.jotfile.notes.AppState, onDismiss: () -> Unit) {
         },
     )
 }
+
+/** Choose a note to link to: a search box over the titles of every note. */
+@Composable
+fun NotePickerDialog(notes: List<app.jotfile.core.note.NoteSummary>, onDismiss: () -> Unit, onPick: (app.jotfile.core.note.NoteSummary) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val shown = remember(query, notes) {
+        notes.filter { it.conflictOf == null && (query.isBlank() || it.title.contains(query.trim(), ignoreCase = true)) }.sortedBy { it.title.lowercase() }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Link to a note") },
+        text = {
+            Column {
+                OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search by title") })
+                if (shown.isEmpty()) Text("No notes found.", Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LazyColumn(Modifier.padding(top = 8.dp)) {
+                    items(shown, key = { it.path }) { n ->
+                        Column(Modifier.fillMaxWidth().clickable { onPick(n) }.padding(vertical = 10.dp)) {
+                            Text(n.title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            if (n.folder.isNotEmpty()) Text(n.folder.replace("/", " › "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}

@@ -1,13 +1,17 @@
 package app.jotfile.core.markdown
 
-/** What a styled range of the note is. Syntax characters are [Marker]: the editor keeps them in the text but dims them. */
+/**
+ * What a styled range of the note is. Syntax characters are [Marker] (always shown, dimmed: list bullets, quotes, fences) or
+ * [Hidden] (inline syntax like `**`, `#` and link addresses: the editor hides it unless the cursor is in the same construct).
+ */
 enum class SpanKind {
-    Marker, FrontMatter,
+    Marker, Hidden, FrontMatter,
     Heading1, Heading2, Heading3, Heading4,
     Bold, Italic, Strike, Code, CodeBlock, Quote, Link, Image,
 }
 
-data class MdSpan(val start: Int, val end: Int, val kind: SpanKind)
+/** [scopeStart]..[scopeEnd] is the whole construct a [SpanKind.Hidden] range belongs to; it is shown while the cursor is inside it. */
+data class MdSpan(val start: Int, val end: Int, val kind: SpanKind, val scopeStart: Int = start, val scopeEnd: Int = end)
 
 /**
  * Line-based Markdown scanner. Never changes the text, only reports ranges to style. Linear in the text length.
@@ -82,7 +86,7 @@ object MarkdownScanner {
                 val contentStart = if (ts + level < end) ts + level + 1 else end
                 val kind = when (level) { 1 -> SpanKind.Heading1; 2 -> SpanKind.Heading2; 3 -> SpanKind.Heading3; else -> SpanKind.Heading4 }
                 out += MdSpan(ts, end, kind)
-                out += MdSpan(ts, contentStart, SpanKind.Marker)
+                out += MdSpan(ts, contentStart, SpanKind.Hidden, ts, end)
                 inline(t, contentStart, end, out)
                 return fence
             }
@@ -170,8 +174,8 @@ object MarkdownScanner {
                 while (j + r < to && t[j + r] == '`') r++
                 if (r == k) {
                     if (j > i + k) out += MdSpan(i + k, j, SpanKind.Code)
-                    out += MdSpan(i, i + k, SpanKind.Marker)
-                    out += MdSpan(j, j + k, SpanKind.Marker)
+                    out += MdSpan(i, i + k, SpanKind.Hidden, i, j + k)
+                    out += MdSpan(j, j + k, SpanKind.Hidden, i, j + k)
                     return j + k
                 }
                 j += r
@@ -202,8 +206,8 @@ object MarkdownScanner {
                         val cs = open + k
                         if (k != 2) out += MdSpan(cs, j, SpanKind.Italic)
                         if (k >= 2) out += MdSpan(cs, j, SpanKind.Bold)
-                        out += MdSpan(open, cs, SpanKind.Marker)
-                        out += MdSpan(j, j + k, SpanKind.Marker)
+                        out += MdSpan(open, cs, SpanKind.Hidden, open, j + k)
+                        out += MdSpan(j, j + k, SpanKind.Hidden, open, j + k)
                         inline(t, cs, j, out)
                         return j + k
                     }
@@ -235,8 +239,8 @@ object MarkdownScanner {
         val close = t.indexOf("~~", i + 2)
         if (close < 0 || close + 2 > to || close == i + 2) return i + 2
         out += MdSpan(i + 2, close, SpanKind.Strike)
-        out += MdSpan(i, i + 2, SpanKind.Marker)
-        out += MdSpan(close, close + 2, SpanKind.Marker)
+        out += MdSpan(i, i + 2, SpanKind.Hidden, i, close + 2)
+        out += MdSpan(close, close + 2, SpanKind.Hidden, i, close + 2)
         return close + 2
     }
 
@@ -248,8 +252,10 @@ object MarkdownScanner {
         val paren = t.indexOf(')', close + 2)
         if (paren < 0 || paren >= to) return open + 1
         out += MdSpan(open + 1, close, if (image) SpanKind.Image else SpanKind.Link)
-        out += MdSpan(i, open + 1, SpanKind.Marker)
-        out += MdSpan(close, paren + 1, SpanKind.Marker)
+        // With no text there would be nothing left to see, so the syntax stays visible.
+        val syntax = if (close > open + 1) SpanKind.Hidden else SpanKind.Marker
+        out += MdSpan(i, open + 1, syntax, i, paren + 1)
+        out += MdSpan(close, paren + 1, syntax, i, paren + 1)
         return paren + 1
     }
 }

@@ -64,6 +64,8 @@ class ListState(
         private set
 
     private var all: List<NoteSummary> = emptyList()
+    /** Every note in the notes folder, for pickers (the note-link chooser). */
+    fun allNotes(): List<NoteSummary> = all
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val runSearch = Runnable { search() }
@@ -134,8 +136,9 @@ class ListState(
         val match = SearchQuery.toMatch(query)
         if (match == null) { results = emptyList(); return }
         val asked = query
+        val scope = folder   // inside a folder, only that folder (and its sub-folders) is searched
         background {
-            val hits = index.search(match)
+            val hits = index.search(match).filter { scope.isEmpty() || it.path.startsWith("$scope/") }
             main.post {
                 if (asked != query) return@post   // typed on since
                 val byPath = all.associateBy { it.path }

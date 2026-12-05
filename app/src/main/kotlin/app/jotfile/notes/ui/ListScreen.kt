@@ -294,7 +294,7 @@ private fun SearchField(list: ListState) {
         value = list.query,
         onValueChange = { list.changeQuery(it) },
         modifier = Modifier.fillMaxWidth().padding(horizontal = Gap, vertical = 8.dp),
-        placeholder = { Text(if (list.folder.isEmpty()) "Search all notes" else "Search all notes (not just this folder)") },
+        placeholder = { Text(if (list.folder.isEmpty()) "Search all notes" else "Search in this folder") },
         leadingIcon = { Icon(Icons.Outlined.Search, null) },
         trailingIcon = { if (list.query.isNotEmpty()) IconButton(onClick = { list.changeQuery("") }) { Icon(Icons.Outlined.Close, "Clear search") } },
         singleLine = true,
@@ -385,8 +385,7 @@ private fun FolderStrip(list: ListState, app: AppState, drag: DragState, show: (
                     Text(f.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 PillMenu(
-                    menuFor == f.path, { menuFor = null },
-                    listOf(
+                    menuFor == f.path, { menuFor = null }, horizontal = true, items = listOf(
                         PillItem(Icons.Outlined.DriveFileRenameOutline, "Rename") { show(ListDialog.RenameFolder(f.path)) },
                         PillItem(Icons.Outlined.Palette, "Folder colour") { show(ListDialog.FolderColor(f.path)) },
                         PillItem(Icons.Outlined.DeleteForever, "Delete") { show(ListDialog.DeleteFolder(f.path)) },
@@ -458,8 +457,8 @@ private fun NoteItem(n: NoteSummary, list: ListState, app: AppState, drag: DragS
             }
         }
         PillMenu(
-            menu, { menu = false },
-            listOf(
+            menu, { menu = false }, horizontal = true,
+            items = listOf(
                 PillItem(Icons.Outlined.PushPin, if (n.pinned) "Unpin" else "Pin") { list.togglePin(n) },
                 PillItem(Icons.Outlined.DriveFileMove, "Move to folder") { show(ListDialog.MoveNote(n)) },
                 PillItem(Icons.Outlined.Delete, "Delete") { list.moveToTrash(n) },

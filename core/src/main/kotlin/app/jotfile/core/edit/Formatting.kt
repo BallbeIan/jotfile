@@ -35,6 +35,52 @@ object Formatting {
         return if (s.lo == s.hi) EditState(nt, s.lo + m, s.lo + m) else EditState(nt, lo + m, hi + m)
     }
 
+    /** What the last "leave the formatting" tap did, so a quick second tap can undo it. */
+    data class Exit(val marker: String, val open: Int, val end: Int, val atMillis: Long)
+
+    /**
+     * Bold, italic and strike for a cursor with nothing selected:
+     * first tap switches the format on (an empty pair with the cursor inside),
+     * a tap while inside the pair moves the cursor past the closing marker,
+     * and a second tap right after that switches the format off again, removing the pair.
+     * With text selected it wraps or unwraps the selection like [toggleWrap]. Returns the new state and the Exit to remember.
+     */
+    fun toggleInline(s: EditState, marker: String, nowMillis: Long, last: Exit?, doubleTapMillis: Long = 450): Pair<EditState, Exit?> {
+        if (s.lo != s.hi) return toggleWrap(s, marker) to null
+        val t = s.text
+        val m = marker.length
+        val pos = s.lo
+        if (last != null && last.marker == marker && pos == last.end && nowMillis - last.atMillis <= doubleTapMillis &&
+            last.end - m >= last.open + m && t.regionMatches(last.open, marker, 0, m) && t.regionMatches(last.end - m, marker, 0, m)
+        ) {
+            val nt = t.removeRange(last.end - m, last.end).removeRange(last.open, last.open + m)
+            val at = last.end - 2 * m
+            return EditState(nt, at, at) to null
+        }
+        val open = openMarkerBefore(t, pos, marker)
+        if (open >= 0 && t.regionMatches(pos, marker, 0, m) && (m > 1 || pos + 1 >= t.length || t[pos + 1] != marker[0])) {
+            return EditState(t, pos + m, pos + m) to Exit(marker, open, pos + m, nowMillis)
+        }
+        return EditState(t.substring(0, pos) + marker + marker + t.substring(pos), pos + m, pos + m) to null
+    }
+
+    /** Start of an opening [marker] on this line that has not been closed before [pos], or -1. */
+    private fun openMarkerBefore(t: String, pos: Int, marker: String): Int {
+        val m = marker.length
+        val c = marker[0]
+        var i = t.lastIndexOf('\n', pos - 1) + 1
+        var open = -1
+        while (i < pos) {
+            if (t[i] == c) {
+                var r = 0
+                while (i + r < pos && t[i + r] == c) r++
+                if (r == m) open = if (open < 0) i else -1
+                i += r
+            } else i++
+        }
+        return open
+    }
+
     private fun wrapped(t: String, lo: Int, hi: Int, marker: String): Boolean {
         val m = marker.length
         if (lo < m || hi + m > t.length) return false
@@ -138,6 +184,14 @@ object Formatting {
             isUrl -> splice(s, "[]($sel)", s.lo + 1)
             else -> splice(s, "[$sel]()", s.lo + sel.length + 3)
         }
+    }
+
+    /** Inserts a link to another note: `[text](Folder/Note%20name.md)`. The text is the selection, or [title]. */
+    fun insertNoteLink(s: EditState, title: String, path: String): EditState {
+        val sel = s.text.substring(s.lo, s.hi)
+        val text = sel.ifEmpty { title }.replace("[", "(").replace("]", ")")
+        val link = "[$text](${NoteLinks.encode(path)})"
+        return EditState(s.text.substring(0, s.lo) + link + s.text.substring(s.hi), s.lo + link.length, s.lo + link.length)
     }
 
     fun insertImage(s: EditState): EditState {

@@ -62,6 +62,9 @@ fun EditorScreen(state: EditorState, textSp: Float, onBack: () -> Unit, onDelete
     var showTiming by remember { mutableStateOf(true) }
     var styling by remember { mutableStateOf(true) }
     var showTags by remember { mutableStateOf(false) }
+    var showNotePicker by remember { mutableStateOf(false) }
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    DisposableEffect(state) { state.webLinkHandler = { uriHandler.openUri(it) }; onDispose { state.webLinkHandler = null } }
     var showMove by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     LaunchedEffect(state.keyboardRequest) {
@@ -124,10 +127,13 @@ fun EditorScreen(state: EditorState, textSp: Float, onBack: () -> Unit, onDelete
                     )
                 }
             }
-            FormattingBar(state)
+            FormattingBar(state, onNoteLink = { showNotePicker = true })
         }
     }
 
+    if (showNotePicker) {
+        app.jotfile.notes.ui.NotePickerDialog(state.noteChoices(), onDismiss = { showNotePicker = false }) { showNotePicker = false; state.insertNoteLink(it) }
+    }
     if (showTags) {
         TagsDialog(state.tags, state.allTags, onDismiss = { showTags = false }, onSave = { state.updateTags(it); showTags = false })
     }

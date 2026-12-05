@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.jotfile.core.edit.EditState
+import app.jotfile.core.edit.Formatting
 import app.jotfile.core.edit.UndoHistory
 import app.jotfile.core.note.FileNames
 import app.jotfile.core.note.NoteRepository
@@ -252,6 +253,29 @@ class EditorState(private val repo: NoteRepository) : MarkdownEditText.Host {
         history.onChange(EditState(text, selStart, selEnd), SystemClock.uptimeMillis())
         markEdited()
     }
+
+    /** Set by the screen and the app: where a tapped link goes. */
+    var webLinkHandler: ((String) -> Unit)? = null
+    var noteLinkHandler: ((address: String, text: String) -> Unit)? = null
+    /** The notes that can be linked to. */
+    var noteChoices: () -> List<app.jotfile.core.note.NoteSummary> = { emptyList() }
+
+    override fun onOpenLink(address: String, text: String) {
+        if (app.jotfile.core.edit.NoteLinks.isWebAddress(address)) webLinkHandler?.invoke(address) else noteLinkHandler?.invoke(address, text)
+    }
+
+    fun say(text: String) { message = text }
+
+    private var lastExit: Formatting.Exit? = null
+
+    /** Bold, italic, strike: tap to switch on, tap again to step out past the closing marks, tap twice quickly to cancel. */
+    fun toggleInline(marker: String) = apply { s ->
+        val (next, exit) = Formatting.toggleInline(s, marker, SystemClock.uptimeMillis(), lastExit)
+        lastExit = exit
+        next
+    }
+
+    fun insertNoteLink(note: app.jotfile.core.note.NoteSummary) = apply { Formatting.insertNoteLink(it, note.title, note.path) }
 
     override fun onSelection(selStart: Int, selEnd: Int) {
         history.onChange(history.current.copy(selStart = selStart, selEnd = selEnd), SystemClock.uptimeMillis())

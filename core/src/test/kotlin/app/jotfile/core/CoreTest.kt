@@ -16,7 +16,7 @@ class CoreTest {
 
     @Test fun headingKeepsMarkers() {
         assertEquals(listOf("## Title"), spans("## Title", SpanKind.Heading2))
-        assertEquals(listOf("## "), spans("## Title", SpanKind.Marker))
+        assertEquals(listOf("## "), spans("## Title", SpanKind.Hidden))
         assertTrue(spans("#NoSpace", SpanKind.Heading1).isEmpty())
     }
 
@@ -52,6 +52,37 @@ class CoreTest {
         assertEquals("a **** c", empty.text)
         assertEquals(4, empty.selEnd)
         assertEquals("a  c", Formatting.toggleWrap(empty, "**").text)
+    }
+
+    @Test fun hiddenSyntaxKnowsItsConstruct() {
+        val t = "a **bold** b"
+        val h = MarkdownScanner.scan(t).filter { it.kind == SpanKind.Hidden }
+        assertEquals(listOf("**", "**"), h.map { t.substring(it.start, it.end) })
+        assertTrue(h.all { t.substring(it.scopeStart, it.scopeEnd) == "**bold**" })
+        val l = "see [text](http://a.b) now"
+        assertEquals(listOf("[", "](http://a.b)"), MarkdownScanner.scan(l).filter { it.kind == SpanKind.Hidden }.map { l.substring(it.start, it.end) })
+    }
+
+    @Test fun tapToStartLeaveAndCancelAFormat() {
+        // first tap: an empty pair, cursor inside
+        val (a, m0) = Formatting.toggleInline(EditState("hi ", 3, 3), "**", 1000, null)
+        assertEquals("hi ****", a.text); assertEquals(5, a.selStart); assertEquals(null, m0)
+        // type, then second tap: cursor jumps past the closing markers
+        val typed = EditState("hi **word**", 9, 9)
+        val (b, m1) = Formatting.toggleInline(typed, "**", 2000, null)
+        assertEquals(11, b.selStart); assertEquals("hi **word**", b.text)
+        // a quick third tap cancels the formatting but keeps the word
+        val (c, m2) = Formatting.toggleInline(b, "**", 2200, m1)
+        assertEquals("hi word", c.text); assertEquals(7, c.selStart); assertEquals(null, m2)
+        // a slow tap starts a new pair instead
+        val (d, _) = Formatting.toggleInline(b, "**", 5000, m1)
+        assertEquals("hi **word******", d.text)
+    }
+
+    @Test fun noteLinks() {
+        val s = Formatting.insertNoteLink(EditState("see ", 4, 4), "My note", "Work/My note.md")
+        assertEquals("see [My note](Work/My%20note.md)", s.text)
+        assertEquals("Work/My note (1).md", app.jotfile.core.edit.NoteLinks.decode(app.jotfile.core.edit.NoteLinks.encode("Work/My note (1).md")))
     }
 
     @Test fun linesAndHeading() {

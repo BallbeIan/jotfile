@@ -9,7 +9,13 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.TextWatcher
+import android.graphics.Paint
+import android.text.TextUtils
 import android.text.style.CharacterStyle
+import android.text.style.ReplacementSpan
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputConnectionWrapper
 import android.text.style.MetricAffectingSpan
 import android.text.style.UpdateAppearance
 import android.util.TypedValue
@@ -40,6 +46,10 @@ class MdTheme {
     var codeBg = 0; private set
     var frontMatter = 0; private set
 
+    /** Ranges of hidden syntax that are showing right now, because the cursor is in the same construct. */
+    var active: List<IntRange> = emptyList()
+    fun isShown(start: Int, end: Int) = active.any { start >= it.first && end <= it.last + 1 }
+
     fun set(textColor: Int, accentColor: Int) {
         text = textColor; accent = accentColor
         marker = ColorUtils.setAlphaComponent(textColor, 82)
@@ -57,7 +67,30 @@ private val METRIC_KINDS = setOf(
     SpanKind.Bold, SpanKind.Italic, SpanKind.Code, SpanKind.CodeBlock,
 )
 
-fun newMdSpan(kind: SpanKind, theme: MdTheme): Any = if (kind in METRIC_KINDS) MdMetricSpan(kind, theme) else MdPaintSpan(kind, theme)
+fun newMdSpan(kind: SpanKind, theme: MdTheme): Any = when {
+    kind == SpanKind.Hidden -> MdHideSpan(theme)
+    kind in METRIC_KINDS -> MdMetricSpan(kind, theme)
+    else -> MdPaintSpan(kind, theme)
+}
+
+/**
+ * Inline syntax (`**`, `#`, link addresses). Takes no room and draws nothing, except while the cursor is in the same
+ * construct, when it shows dimmed. Whether it shows is looked up from [MdTheme.active] each time it is measured.
+ */
+class MdHideSpan(private val theme: MdTheme) : ReplacementSpan(), MdTag {
+    override val kind = SpanKind.Hidden
+
+    override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int =
+        if (theme.isShown(start, end)) Math.round(paint.measureText(text, start, end)) else 0
+
+    override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
+        if (!theme.isShown(start, end)) return
+        val was = paint.color
+        paint.color = theme.marker
+        canvas.drawText(text, start, end, x, y.toFloat(), paint)
+        paint.color = was
+    }
+}
 
 /**
  * Styles that change glyph size or font (headings, bold, italic, code). These make the text layout reflow whenever
@@ -95,7 +128,7 @@ class MdPaintSpan(override val kind: SpanKind, private val theme: MdTheme) : Cha
             SpanKind.Quote -> tp.color = theme.quote
             SpanKind.Strike -> tp.isStrikeThruText = true
             SpanKind.Link -> { tp.color = theme.accent; tp.isUnderlineText = true }
-            SpanKind.Image -> tp.color = theme.accent
+            SpanKind.Image -> { tp.color = theme.accent; tp.isUnderlineText = true }
             else -> {}
         }
     }
@@ -114,6 +147,8 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
         fun onUserEdit(text: String, selStart: Int, selEnd: Int)
         fun onSelection(selStart: Int, selEnd: Int)
         fun onTiming(styleMs: Double, editToFrameMs: Double)
+        /** The user tapped a link: [address] is what is inside the parentheses, [text] what they saw. */
+        fun onOpenLink(address: String, text: String)
     }
 
     var host: Host? = null
@@ -196,6 +231,7 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
                     restyle(e, spans, ls, le)
                 }
                 scanned = spans
+                refreshActive()
                 styleMs = (System.nanoTime() - t0) / 1e6
                 if (!quiet) host?.onUserEdit(text, selectionStart, selectionEnd)
                 scheduleTiming()
@@ -259,6 +295,60 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
     override fun onSelectionChanged(selStart: Int, selEnd: Int) {
         super.onSelectionChanged(selStart, selEnd)
         if (!quiet && !loading) { holdScroll = false; host?.onSelection(selStart, selEnd) }
+        if (!loading) refreshActive()
+    }
+
+    override fun onFocusChanged(focused: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
+        super.onFocusChanged(focused, direction, previouslyFocusedRect)
+        refreshActive()
+    }
+
+    /**
+     * Inline syntax stays hidden unless you are typing in it: while the field has focus, the syntax of the construct
+     * under the cursor (and only that) shows. Spans whose state changed are set again so the line is laid out afresh.
+     */
+    private fun refreshActive() {
+        val e = text ?: return
+        val old = theme.active
+        val lo = minOf(selectionStart, selectionEnd)
+        val hi = maxOf(selectionStart, selectionEnd)
+        val now = if (!isFocused || !stylingEnabled || lo < 0) emptyList() else
+            scanned.orEmpty().filter { it.kind == SpanKind.Hidden && it.scopeStart <= lo && hi <= it.scopeEnd }.map { it.start until it.end }
+        if (now == old) return
+        theme.active = now
+        for (r in (old - now.toSet()) + (now - old.toSet())) {
+            for (sp in e.getSpans(r.first, r.last + 1, MdHideSpan::class.java)) {
+                val s = e.getSpanStart(sp)
+                val en = e.getSpanEnd(sp)
+                if (s >= r.first && en <= r.last + 1) e.setSpan(sp, s, en, e.getSpanFlags(sp))
+            }
+        }
+    }
+
+    /** Lets the keyboard capitalise the first letter after a heading, bullet or quote marker, as it does at the start of a sentence. */
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+        val ic = super.onCreateInputConnection(outAttrs) ?: return null
+        return object : InputConnectionWrapper(ic, true) {
+            override fun getCursorCapsMode(reqModes: Int): Int {
+                val base = super.getCursorCapsMode(reqModes)
+                if (reqModes and TextUtils.CAP_MODE_SENTENCES == 0 || selectionStart < 0) return base
+                val e = text ?: return base
+                val from = lineStart(e, selectionStart)
+                return if (BLOCK_START.matches(e.subSequence(from, selectionStart))) base or TextUtils.CAP_MODE_SENTENCES else base
+            }
+        }
+    }
+
+    /** The link under a tap, if any: (address, visible text). */
+    private fun linkAt(offset: Int): Pair<String, String>? {
+        val e = text ?: return null
+        val link = scanned?.firstOrNull { it.kind == SpanKind.Link && offset >= it.start && offset <= it.end } ?: return null
+        val sel = selectionStart
+        if (sel in link.start..link.end && isFocused) return null   // already editing this link: a tap just moves the cursor
+        val open = link.end + 2
+        val close = if (open <= e.length) e.indexOf(')', open) else -1
+        if (close < 0 || e.length < link.end + 2 || e[link.end] != ']' || e[link.end + 1] != '(') return null
+        return e.substring(open, close) to e.substring(link.start, link.end)
     }
 
     /**
@@ -278,6 +368,7 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
 
     private companion object {
         const val MIN_MARGIN_CHARS = 1500
+        val BLOCK_START = Regex("""^\s*(#{1,6}|[-*+]|\d+[.)]|>)\s+(\[[ xX]]\s+)?""")
     }
 
     private fun flagsFor(kind: SpanKind): Int =
@@ -358,6 +449,19 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
             }
         }
         flingDetector.onTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP && !dragged && !hasSelection() &&
+            event.eventTime - event.downTime < ViewConfiguration.getLongPressTimeout()
+        ) {
+            val link = linkAt(getOffsetForPosition(event.x, event.y))
+            if (link != null) {
+                val cancel = MotionEvent.obtain(event)
+                cancel.action = MotionEvent.ACTION_CANCEL
+                super.onTouchEvent(cancel)
+                cancel.recycle()
+                host?.onOpenLink(link.first, link.second)
+                return true
+            }
+        }
         // A touch that ends a drag must not count as a tap: TextView shows the keyboard when a touch ends on a
         // focused field, which is what happened when dragging past the top. (Not while a selection is being made.)
         if (event.actionMasked == MotionEvent.ACTION_UP && dragged && !hasSelection()) {
