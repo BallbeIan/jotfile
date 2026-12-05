@@ -152,6 +152,7 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
     }
 
     var host: Host? = null
+    private var constructed = false
     private var quiet = false      // programmatic change: don't report to history
     private var loading = false    // bulk load: spans are set up front
     private var changeStart = 0
@@ -237,6 +238,7 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
                 scheduleTiming()
             }
         })
+        constructed = true
     }
 
     private var sizeSp = 17f
@@ -308,6 +310,7 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
      * under the cursor (and only that) shows. Spans whose state changed are set again so the line is laid out afresh.
      */
     private fun refreshActive() {
+        if (!constructed) return   // the EditText constructor already calls onSelectionChanged/onFocusChanged, before our fields exist
         val e = text ?: return
         val old = theme.active
         val lo = minOf(selectionStart, selectionEnd)
