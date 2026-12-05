@@ -1,0 +1,15 @@
+<resources>
+    <!-- The app name lives here and nowhere else. -->
+    <string name="app_name">Jotfile</string>
+    <string name="undo">Undo</string>
+    <string name="redo">Redo</string>
+    <string name="more">More</string>
+    <string name="fmt_heading">Heading</string>
+    <string name="fmt_bold">Bold</string>
+    <string name="fmt_italic">Italic</string>
+    <string name="fmt_bullets">Bulleted list</string>
+    <string name="fmt_numbers">Numbered list</string>
+    <string name="fmt_checkbox">Checkbox</string>
+    <string name="fmt_link">Link</string>
+    <string name="fmt_image">Image</string>
+</resources>
