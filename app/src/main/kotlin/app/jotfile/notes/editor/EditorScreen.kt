@@ -24,6 +24,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,7 +65,9 @@ fun EditorScreen() {
         timing = "%,d words · styling %.1f ms · edit to frame %.0f ms".format(words, transformation.lastBuildMs, ms)
     }
 
-    Column(Modifier.fillMaxSize().background(scheme.background).safeDrawingPadding()) {
+    // The Surface supplies the content colour for the title and icons (the default is black, invisible in dark mode).
+    Surface(Modifier.fillMaxSize(), color = scheme.background, contentColor = scheme.onBackground) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 8.dp))
             IconButton(onClick = { state.undo() }, enabled = state.canUndo) { Icon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.undo)) }
@@ -100,5 +103,6 @@ fun EditorScreen() {
             Text(timing, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), fontSize = 11.sp, color = scheme.onSurfaceVariant)
         }
         FormattingBar(state)
+    }
     }
 }
