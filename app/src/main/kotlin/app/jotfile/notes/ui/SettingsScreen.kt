@@ -73,6 +73,11 @@ fun SettingsScreen(app: AppState) {
                     FlowRow(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
                         TextSize.entries.forEach { t -> FilterChip(selected = s.textSize == t, onClick = { s.changeTextSize(t) }, label = { Text(t.label) }, modifier = Modifier.padding(horizontal = 4.dp)) }
                     }
+                    Text(
+                        "The quick brown fox jumps over the lazy dog.\nThis is how your notes will look.",
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                        fontSize = s.textSize.sp.sp, lineHeight = (s.textSize.sp * 1.4f).sp,
+                    )
                 }
 
                 Header("Home-screen widget")
