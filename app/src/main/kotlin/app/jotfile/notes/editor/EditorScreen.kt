@@ -32,6 +32,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.widget.NestedScrollView
+import android.view.ViewGroup
 import androidx.compose.ui.unit.sp
 import app.jotfile.notes.R
 
@@ -70,9 +72,17 @@ fun EditorScreen() {
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
                             mdTheme.set(text, accent)
-                            MarkdownEditText(ctx, mdTheme).also { it.setTextColor(text); state.attach(it) }
+                            val edit = MarkdownEditText(ctx, mdTheme).also { it.setTextColor(text); state.attach(it) }
+                            // The scroll view gives the editor fling, overscroll and caret-following.
+                            NestedScrollView(ctx).apply {
+                                isFillViewport = true
+                                isVerticalScrollBarEnabled = true
+                                addView(edit, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                                setOnScrollChangeListener(NestedScrollView.OnScrollChangeListener { _, _, _, _, _ -> edit.onParentScrolled() })
+                                tag = edit
+                            }
                         },
-                        update = { it.applyColors(text, accent) },
+                        update = { (it.tag as MarkdownEditText).applyColors(text, accent) },
                     )
                 }
             }

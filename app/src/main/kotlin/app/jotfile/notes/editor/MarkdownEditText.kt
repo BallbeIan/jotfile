@@ -1,6 +1,7 @@
 package app.jotfile.notes.editor
 
 import android.content.Context
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.text.Editable
 import android.text.Layout
@@ -132,7 +133,6 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
             android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         val pad = (16 * resources.displayMetrics.density).toInt()
         setPadding(pad, pad, pad, pad)
-        isVerticalScrollBarEnabled = true
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {
                 if (loading) return
@@ -252,10 +252,8 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
         for (sp in have.values) e.removeSpan(sp)
     }
 
-    override fun onScrollChanged(horiz: Int, vert: Int, oldHoriz: Int, oldVert: Int) {
-        super.onScrollChanged(horiz, vert, oldHoriz, oldVert)
-        requestViewportCheck()
-    }
+    /** Called by the scroll view that holds this editor (an EditText alone can drag but not fling). */
+    fun onParentScrolled() = requestViewportCheck()
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
@@ -274,9 +272,11 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
         val l = layout ?: return
         val e = text ?: return
         if (loading || e.isEmpty()) return
-        val top = (scrollY - paddingTop).coerceAtLeast(0)
+        val r = Rect()
+        if (!getLocalVisibleRect(r)) return
+        val top = (r.top - paddingTop).coerceAtLeast(0)
         val v0 = l.getLineStart(l.getLineForVertical(top))
-        val v1 = l.getLineEnd(l.getLineForVertical(top + height))
+        val v1 = l.getLineEnd(l.getLineForVertical(r.bottom))
         if (v0 >= styledFrom && v1 <= styledTo) return
         val margin = maxOf(v1 - v0, MIN_MARGIN_CHARS)
         val from = lineStart(e, (v0 - margin).coerceAtLeast(0))
