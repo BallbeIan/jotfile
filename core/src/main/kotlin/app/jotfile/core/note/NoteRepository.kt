@@ -15,7 +15,7 @@ data class NoteFile(val path: String, val modifiedMillis: Long, val size: Long) 
 enum class ConflictChoice { KeepOriginal, UseCopy, KeepBoth }
 
 class NoteRepository(
-    internal val storage: NoteStorage,
+    val storage: NoteStorage,
     internal val ids: IdGenerator,
     internal val clock: Clock,
 ) {
