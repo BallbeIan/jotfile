@@ -11,7 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddLink
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
-import androidx.compose.material.icons.automirrored.outlined.FormatListNumbered
+import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,7 +43,7 @@ fun FormattingBar(state: EditorState, modifier: Modifier = Modifier) {
             TextButton(stringResource(R.string.fmt_bold), "B", FontWeight.Bold) { state.apply { Formatting.toggleWrap(it, "**") } }
             TextButton(stringResource(R.string.fmt_italic), "I", FontWeight.Normal, italic = true) { state.apply { Formatting.toggleWrap(it, "*") } }
             IconButton(stringResource(R.string.fmt_bullets), Icons.AutoMirrored.Outlined.FormatListBulleted) { state.apply { Formatting.toggleLine(it, Formatting.LineKind.Bullet) } }
-            IconButton(stringResource(R.string.fmt_numbers), Icons.AutoMirrored.Outlined.FormatListNumbered) { state.apply { Formatting.toggleLine(it, Formatting.LineKind.Numbered) } }
+            IconButton(stringResource(R.string.fmt_numbers), Icons.Outlined.FormatListNumbered) { state.apply { Formatting.toggleLine(it, Formatting.LineKind.Numbered) } }
             IconButton(stringResource(R.string.fmt_checkbox), Icons.Outlined.CheckBox) { state.apply { Formatting.toggleLine(it, Formatting.LineKind.Checkbox) } }
             IconButton(stringResource(R.string.fmt_link), Icons.Outlined.AddLink) { state.apply(Formatting::insertLink) }
             IconButton(stringResource(R.string.fmt_image), Icons.Outlined.Image) { state.apply(Formatting::insertImage) }
