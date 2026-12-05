@@ -11,6 +11,7 @@ import app.jotfile.core.note.ConflictChoice
 import app.jotfile.core.note.DiffLine
 import app.jotfile.core.note.LineDiff
 import app.jotfile.core.note.NoteFormat
+import app.jotfile.core.note.NoteBackup
 import app.jotfile.core.note.NoteRepository
 import app.jotfile.core.note.NoteTransfer
 import app.jotfile.core.note.SyncConflicts
@@ -21,7 +22,7 @@ import app.jotfile.notes.editor.longNote
 import app.jotfile.notes.index.NoteIndex
 import app.jotfile.notes.list.ListState
 
-enum class Screen { List, Editor, Trash, Conflict }
+enum class Screen { List, Editor, Trash, Conflict, Settings }
 
 /** What the activity does for the app state: the folder picker, and switching where notes live. */
 interface AppHost {
@@ -31,6 +32,14 @@ interface AppHost {
     /** Remembers the new location and restarts the screen on it. Called on the main thread. */
     fun switchTo(uri: Uri?)
     fun locationProblem(): String?
+    /** Opens the system "save as" screen for a backup zip. */
+    fun createBackup()
+    /** Opens the system file picker for a backup zip to restore. */
+    fun restoreBackup()
+    fun openOutput(uri: Uri): java.io.OutputStream?
+    fun openInput(uri: Uri): java.io.InputStream?
+    /** Redraws home-screen widgets (after a setting that changes them). */
+    fun refreshWidgets()
 }
 
 /** Two versions of one note, for the compare screen. */
@@ -44,7 +53,7 @@ class ConflictState(val originalPath: String, val copyPath: String) {
 }
 
 /** Which screen is showing, and the state behind each. */
-class AppState(private val repo: NoteRepository, index: NoteIndex, prefs: SharedPreferences, private val host: AppHost) {
+class AppState(private val repo: NoteRepository, index: NoteIndex, prefs: SharedPreferences, private val host: AppHost, val settings: AppSettings) {
     val list = ListState(repo, index, prefs)
     val editor = EditorState(repo)
     var screen by mutableStateOf(Screen.List)
@@ -131,6 +140,51 @@ class AppState(private val repo: NoteRepository, index: NoteIndex, prefs: Shared
         Thread {
             try { repo.resolveConflict(c.originalPath, c.copyPath, choice) } catch (e: Exception) { list.report("Couldn't resolve: ${e.message}") }
             main.post { closeConflict() }
+        }.start()
+    }
+
+    // ---- settings, backup and restore ----
+
+    fun openSettings() { screen = Screen.Settings }
+    fun closeSettings() { list.refresh(); screen = Screen.List }
+    fun hideWidgetTitles(hide: Boolean) { settings.changeHideWidgetTitles(hide); host.refreshWidgets() }
+
+    fun createBackup() = host.createBackup()
+    fun restoreBackup() = host.restoreBackup()
+
+    /** Writes every note into the zip the user chose. */
+    fun writeBackup(uri: Uri) {
+        editor.flushNow()
+        busy = "Backing up…"
+        Thread {
+            try {
+                val out = host.openOutput(uri) ?: throw java.io.IOException("Can't write to that file")
+                val n = out.use { NoteBackup.write(repo.storage, it) { c -> main.post { busy = "Backed up $c notes…" } } }
+                main.post { busy = null; list.report("Backed up $n notes") }
+            } catch (e: Exception) {
+                main.post { busy = null; list.report("The backup did not finish: ${e.message}. Delete that file and try again.") }
+            }
+        }.start()
+    }
+
+    /** Adds the notes from a backup zip. Nothing is overwritten. */
+    fun restoreFrom(uri: Uri) {
+        editor.flushNow()
+        busy = "Restoring…"
+        Thread {
+            try {
+                val input = host.openInput(uri) ?: throw java.io.IOException("Can't read that file")
+                val r = input.use { NoteBackup.restore(repo.storage, it) { c -> main.post { busy = "Restored $c notes…" } } }
+                val parts = buildList {
+                    add("${r.added} added")
+                    if (r.alreadyThere > 0) add("${r.alreadyThere} already there")
+                    if (r.renamed > 0) add("${r.renamed} kept under a new name")
+                    if (r.ignored > 0) add("${r.ignored} skipped")
+                }
+                main.post { busy = null; list.report("Restored: " + parts.joinToString(", ")); list.refresh() }
+            } catch (e: Exception) {
+                main.post { busy = null; list.report("Couldn't restore: ${e.message}. Nothing was changed.") }
+            }
         }.start()
     }
 

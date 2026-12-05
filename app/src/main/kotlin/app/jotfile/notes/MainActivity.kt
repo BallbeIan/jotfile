@@ -1,6 +1,10 @@
 package app.jotfile.notes
 
 import android.content.Intent
+import android.graphics.Color
+import androidx.activity.SystemBarStyle
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -28,11 +32,23 @@ class MainActivity : ComponentActivity(), AppHost {
         app.pendingFolder = uri
     }
 
+    private val backupMaker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri -> if (uri != null) app.writeBackup(uri) }
+    private val backupPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) app.restoreFrom(uri) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        app = AppState(jotfile.notes, NoteIndex(applicationContext, jotfile.indexName()), getPreferences(MODE_PRIVATE), this)
-        setContent { JotfileTheme { AppRoot(app) } }
+        app = AppState(jotfile.notes, NoteIndex(applicationContext, jotfile.indexName()), getPreferences(MODE_PRIVATE), this, AppSettings(this))
+        setContent {
+            val mode = app.settings.theme
+            val dark = when (mode) { ThemeMode.System -> isSystemInDarkTheme(); ThemeMode.Light -> false; ThemeMode.Dark -> true }
+            // Keep the status and navigation bar icons readable on the chosen theme.
+            LaunchedEffect(dark) {
+                val bar = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = bar, navigationBarStyle = bar)
+            }
+            JotfileTheme(mode) { AppRoot(app) }
+        }
         if (savedInstanceState == null) handle(intent)
     }
 
@@ -80,6 +96,12 @@ class MainActivity : ComponentActivity(), AppHost {
     }
 
     override val locationName: String get() = jotfile.locationName()
+    override fun createBackup() { backupMaker.launch("Jotfile-backup-" + java.time.LocalDate.now() + ".zip") }
+    override fun restoreBackup() { backupPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
+    override fun openOutput(uri: Uri) = contentResolver.openOutputStream(uri, "wt")
+    override fun openInput(uri: Uri) = contentResolver.openInputStream(uri)
+    override fun refreshWidgets() = NotesWidget.refresh(applicationContext)
+
     override fun chooseFolder() { picker.launch(null) }
     override fun storageFor(uri: Uri?): NoteStorage = jotfile.storageFor(uri)
     override fun locationProblem(): String? = jotfile.locationProblem()

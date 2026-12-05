@@ -54,7 +54,7 @@ import androidx.compose.ui.unit.sp
 import app.jotfile.notes.R
 
 @Composable
-fun EditorScreen(state: EditorState, onBack: () -> Unit, onDelete: () -> Unit) {
+fun EditorScreen(state: EditorState, textSp: Float, onBack: () -> Unit, onDelete: () -> Unit) {
     val mdTheme = remember { MdTheme() }
     val scheme = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
@@ -118,7 +118,7 @@ fun EditorScreen(state: EditorState, onBack: () -> Unit, onDelete: () -> Unit) {
                             mdTheme.set(text, accent)
                             MarkdownEditText(ctx, mdTheme).also { it.setTextColor(text); state.attach(it) }
                         },
-                        update = { it.applyColors(text, accent) },
+                        update = { it.applyColors(text, accent); it.applyTextSize(textSp) },
                     )
                 }
             }

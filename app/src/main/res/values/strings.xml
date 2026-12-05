@@ -19,4 +19,6 @@
     <string name="tile_label">New note</string>
     <string name="shortcut_new_note">New note</string>
     <string name="shared_saved">Saved as a new note</string>
+    <string name="note_hint">Start writing</string>
+    <string name="widget_hidden">Note titles are hidden. Tap + to write, or open the app.</string>
 </resources>

@@ -21,9 +21,10 @@ import app.jotfile.notes.editor.EditorScreen
 fun AppRoot(app: AppState) {
     when (app.screen) {
         Screen.List -> ListScreen(app)
-        Screen.Editor -> EditorScreen(app.editor, onBack = { app.closeEditor() }, onDelete = { app.deleteOpenNote() })
+        Screen.Editor -> EditorScreen(app.editor, app.settings.textSize.sp, onBack = { app.closeEditor() }, onDelete = { app.deleteOpenNote() })
         Screen.Trash -> TrashScreen(app)
         Screen.Conflict -> ConflictScreen(app)
+        Screen.Settings -> SettingsScreen(app)
     }
     app.busy?.let { text ->
         // Blocks taps while notes are being copied to a new folder.

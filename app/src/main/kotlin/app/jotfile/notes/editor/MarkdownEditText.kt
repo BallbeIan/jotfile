@@ -151,6 +151,7 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
         gravity = Gravity.TOP or Gravity.START
         typeface = resources.getFont(R.font.inter)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+        hint = context.getString(R.string.note_hint)
         setLineSpacing(0f, 1.25f)
         breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
         hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
@@ -200,6 +201,15 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
                 scheduleTiming()
             }
         })
+    }
+
+    private var sizeSp = 17f
+
+    /** Changes the base text size (headings and code scale from it). */
+    fun applyTextSize(sp: Float) {
+        if (sp == sizeSp) return
+        sizeSp = sp
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
     }
 
     fun applyColors(textColor: Int, accentColor: Int) {

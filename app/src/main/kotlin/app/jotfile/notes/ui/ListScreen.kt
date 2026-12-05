@@ -53,6 +53,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -94,7 +97,7 @@ fun ListScreen(app: AppState) {
                     if (list.folder.isNotEmpty()) IconButton(onClick = { list.up() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
                     Text(
                         if (list.folder.isEmpty()) stringResourceAppName() else list.folder.substringAfterLast('/'),
-                        Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+                        Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Box {
@@ -112,7 +115,7 @@ fun ListScreen(app: AppState) {
                         IconButton(onClick = { moreMenu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
                         DropdownMenu(moreMenu, { moreMenu = false }) {
                             DropdownMenuItem(text = { Text("New folder") }, onClick = { moreMenu = false; dialog = ListDialog.NewFolder })
-                            DropdownMenuItem(text = { Text("Notes location…") }, onClick = { moreMenu = false; dialog = ListDialog.Location })
+                            DropdownMenuItem(text = { Text("Settings") }, onClick = { moreMenu = false; app.openSettings() })
                             DropdownMenuItem(text = { Text("Trash") }, onClick = { moreMenu = false; app.openTrash() })
                             if (list.folder.isNotEmpty()) {
                                 DropdownMenuItem(text = { Text("Rename this folder") }, onClick = { moreMenu = false; dialog = ListDialog.RenameFolder })
@@ -164,26 +167,7 @@ fun ListScreen(app: AppState) {
             dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } },
         )
         is ListDialog.MoveNote -> FolderPickerDialog(list.folders, d.note.folder, { dialog = null }) { list.move(d.note, it); dialog = null }
-        ListDialog.Location -> AlertDialog(
-            onDismissRequest = { dialog = null },
-            title = { Text("Where your notes are kept") },
-            text = {
-                Column {
-                    Text(app.locationName, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Notes are plain .md files. Pick a folder on your phone, SD card or a synced folder (for example one a sync app watches) and Jotfile will read and write the files there. Notes you already have are not touched; you can copy them to the new folder.",
-                        Modifier.padding(top = 8.dp), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            confirmButton = { TextButton(onClick = { dialog = null; app.chooseFolder() }) { Text("Choose a folder…") } },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { dialog = null }) { Text("Close") }
-                    TextButton(onClick = { dialog = null; app.switchLocation(null, copy = false) }) { Text("Use private storage") }
-                }
-            },
-        )
+        ListDialog.Location -> LocationDialog(app) { dialog = null }
         null -> {}
     }
 
@@ -290,7 +274,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.groupRows(count: Int,
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FolderItem(f: FolderRow, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.combinedClickable(onClickLabel = "Open folder", onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Outlined.Folder, null, tint = MaterialTheme.colorScheme.primary)
         Text(f.name, Modifier.weight(1f).padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(f.noteCount.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -303,7 +287,7 @@ private fun NoteItem(n: NoteSummary, list: ListState, app: AppState, show: (List
     var menu by remember { mutableStateOf(false) }
     Box {
         Column(
-            Modifier.fillMaxWidth().combinedClickable(onClick = { if (n.conflictOf != null) app.openConflict(n.path) else app.openNote(n.path) }, onLongClick = { menu = true }).padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().semantics(mergeDescendants = true) { if (n.pinned) stateDescription = "Pinned" }.combinedClickable(onClickLabel = if (n.conflictOf != null) "Compare versions" else "Open note", onClick = { if (n.conflictOf != null) app.openConflict(n.path) else app.openNote(n.path) }, onLongClickLabel = "Note actions", onLongClick = { menu = true }).padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (n.pinned) Icon(Icons.Filled.PushPin, null, Modifier.padding(end = 6.dp), tint = MaterialTheme.colorScheme.primary)

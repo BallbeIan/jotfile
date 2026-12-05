@@ -12,7 +12,10 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalContext
 import app.jotfile.notes.R
+import app.jotfile.notes.ThemeMode
 
 val Inter = FontFamily(
     Font(R.font.inter_regular, FontWeight.Normal),
@@ -52,7 +55,15 @@ private fun interTypography(): Typography {
 }
 
 @Composable
-fun JotfileTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val accent = colorResource(R.color.accent)
+fun JotfileTheme(mode: ThemeMode = ThemeMode.System, content: @Composable () -> Unit) {
+    val system = isSystemInDarkTheme()
+    val dark = when (mode) { ThemeMode.System -> system; ThemeMode.Light -> false; ThemeMode.Dark -> true }
+    // The accent has a light and a dark value; pick by the chosen theme, not by the phone's.
+    val context = LocalContext.current
+    val accent = if (dark == system) colorResource(R.color.accent) else {
+        val cfg = Configuration(context.resources.configuration)
+        cfg.uiMode = (cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or (if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
+        Color(context.createConfigurationContext(cfg).getColor(R.color.accent))
+    }
     MaterialTheme(colorScheme = if (dark) darkScheme(accent) else lightScheme(accent), typography = interTypography(), content = content)
 }

@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 @Composable
 fun NameDialog(title: String, initial: String, confirm: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
@@ -90,5 +91,30 @@ fun TagsDialog(current: List<String>, suggestions: List<String>, onDismiss: () -
         },
         confirmButton = { TextButton(onClick = { onSave(parsed()) }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Where the notes are kept, and how to change it. Used from Settings and from the unreachable-folder screen. */
+@Composable
+fun LocationDialog(app: app.jotfile.notes.AppState, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Where your notes are kept") },
+        text = {
+            Column {
+                Text(app.locationName, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text(
+                    "Notes are plain .md files. Pick a folder on your phone, SD card or a synced folder (for example one a sync app watches) and Jotfile will read and write the files there. Notes you already have are not touched; you can copy them to the new folder.",
+                    Modifier.padding(top = 8.dp), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onDismiss(); app.chooseFolder() }) { Text("Choose a folder…") } },
+        dismissButton = {
+            androidx.compose.foundation.layout.Row {
+                TextButton(onClick = onDismiss) { Text("Close") }
+                TextButton(onClick = { onDismiss(); app.switchLocation(null, copy = false) }) { Text("Use private storage") }
+            }
+        },
     )
 }

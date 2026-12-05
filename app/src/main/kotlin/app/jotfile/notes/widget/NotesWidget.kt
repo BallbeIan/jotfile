@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import android.widget.RemoteViews
+import app.jotfile.notes.AppSettings
 import app.jotfile.notes.JotfileApp
 import app.jotfile.notes.MainActivity
 import app.jotfile.notes.R
@@ -45,7 +46,8 @@ class NotesWidget : AppWidgetProvider() {
 
             // Titles come from the search index (a cache of the files), so drawing the widget never touches the notes folder.
             val app = context.applicationContext as JotfileApp
-            val notes = try {
+            val hidden = AppSettings.hideWidgetTitles(context)
+            val notes = if (hidden) emptyList() else try {
                 val index = NoteIndex(context.applicationContext, app.indexName())
                 try {
                     index.all().filter { it.conflictOf == null }.sortedWith(compareByDescending<app.jotfile.core.note.NoteSummary> { it.pinned }.thenByDescending { it.modifiedMillis }).take(ROWS.size)
@@ -56,7 +58,7 @@ class NotesWidget : AppWidgetProvider() {
                 val n = notes.getOrNull(i)
                 if (n == null) {
                     views.setViewVisibility(row, if (i == 0) View.VISIBLE else View.GONE)
-                    if (i == 0) views.setTextViewText(row, context.getString(R.string.widget_empty))
+                    if (i == 0) views.setTextViewText(row, context.getString(if (hidden) R.string.widget_hidden else R.string.widget_empty))
                     views.setOnClickPendingIntent(row, null)
                 } else {
                     views.setViewVisibility(row, View.VISIBLE)
