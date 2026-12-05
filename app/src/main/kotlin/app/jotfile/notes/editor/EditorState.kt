@@ -24,6 +24,7 @@ class EditorState(initial: String) : MarkdownEditText.Host {
         v.host = this
         val s = history.current
         v.loadText(s.text, s.selStart, s.selEnd)
+        timing = "%,d words".format(wordCount())
         sync()
     }
 
@@ -37,13 +38,19 @@ class EditorState(initial: String) : MarkdownEditText.Host {
     }
 
     override fun onTiming(styleMs: Double, editToFrameMs: Double) {
+        timing = "%,d words · styling %.1f ms · edit to frame %.0f ms".format(wordCount(), styleMs, editToFrameMs)
+    }
+
+    private fun wordCount(): Int {
         var words = 0
         var inWord = false
         for (c in history.current.text) {
             if (c.isWhitespace()) inWord = false else if (!inWord) { inWord = true; words++ }
         }
-        timing = "%,d words · styling %.1f ms · edit to frame %.0f ms".format(words, styleMs, editToFrameMs)
+        return words
     }
+
+    fun setStyling(on: Boolean) { view?.stylingEnabled = on }
 
     /** Runs a formatting action as its own undo step. */
     fun apply(action: (EditState) -> EditState) {
@@ -60,6 +67,7 @@ class EditorState(initial: String) : MarkdownEditText.Host {
     fun load(text: String) {
         history.reset(EditState(text, 0, 0))
         view?.loadText(text)
+        timing = "%,d words".format(wordCount())
         sync()
     }
 

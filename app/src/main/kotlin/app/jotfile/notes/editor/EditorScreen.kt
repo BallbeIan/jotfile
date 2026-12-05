@@ -43,12 +43,17 @@ fun EditorScreen() {
     val scheme = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
     var showTiming by remember { mutableStateOf(true) }
+    var styling by remember { mutableStateOf(true) }
 
     // The Surface supplies the content colour for the title and icons (the default is black, invisible in dark mode).
     Surface(Modifier.fillMaxSize(), color = scheme.background, contentColor = scheme.onBackground) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+                    // Prototype read-out. It lives up here because the editor view is drawn above anything below it.
+                    if (showTiming) Text(state.timing.ifEmpty { " " }, fontSize = 11.sp, maxLines = 1, color = scheme.onSurfaceVariant)
+                }
                 IconButton(onClick = { state.undo() }, enabled = state.canUndo) { Icon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.undo)) }
                 IconButton(onClick = { state.redo() }, enabled = state.canRedo) { Icon(Icons.AutoMirrored.Outlined.Redo, stringResource(R.string.redo)) }
                 Box {
@@ -57,6 +62,7 @@ fun EditorScreen() {
                         DropdownMenuItem(text = { Text("Load 10,000-word test note") }, onClick = { menu = false; state.load(longNote(10_000)) })
                         DropdownMenuItem(text = { Text("Load welcome note") }, onClick = { menu = false; state.load(WelcomeNote) })
                         DropdownMenuItem(text = { Text("Clear") }, onClick = { menu = false; state.load("") })
+                        DropdownMenuItem(text = { Text(if (styling) "Turn styling off (test)" else "Turn styling on") }, onClick = { menu = false; styling = !styling; state.setStyling(styling) })
                         DropdownMenuItem(text = { Text(if (showTiming) "Hide timing" else "Show timing") }, onClick = { menu = false; showTiming = !showTiming })
                     }
                 }
@@ -76,9 +82,6 @@ fun EditorScreen() {
                         update = { it.applyColors(text, accent) },
                     )
                 }
-            }
-            if (showTiming && state.timing.isNotEmpty()) {
-                Text(state.timing, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), fontSize = 11.sp, color = scheme.onSurfaceVariant)
             }
             FormattingBar(state)
         }

@@ -121,6 +121,20 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
     private var styledFrom = 0   // the range that currently carries spans
     private var styledTo = 0
     private var viewportPending = false
+
+    /** Turning styling off removes every span, which separates styling problems from plain EditText behaviour. */
+    var stylingEnabled = true
+        set(on) {
+            field = on
+            val e = text ?: return
+            if (!on) {
+                for (sp in e.getSpans(0, e.length, MdTag::class.java)) e.removeSpan(sp)
+                scanned = null
+            } else {
+                styledFrom = 0; styledTo = 0
+                requestViewportCheck()
+            }
+        }
     private var scanned: List<MdSpan>? = null   // scan of the current text, reused when scrolling
 
     init {
@@ -157,6 +171,11 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
                 if (loading) return
                 val text = e.toString()
                 val t0 = System.nanoTime()
+                if (!stylingEnabled) {
+                    if (!quiet) host?.onUserEdit(text, selectionStart, selectionEnd)
+                    scheduleTiming()
+                    return
+                }
                 val spans = MarkdownScanner.scan(text)
                 val ls = lineStart(e, changeStart)
                 val le = lineEnd(e, changeEnd)
@@ -183,7 +202,7 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
 
     /** Replaces the whole note (new note, or the first load). Styles the part around the caret before the first layout. */
     fun loadText(text: String, selStart: Int = 0, selEnd: Int = selStart) {
-        val all = MarkdownScanner.scan(text)
+        val all = if (stylingEnabled) MarkdownScanner.scan(text) else emptyList()
         val from = (selStart - INITIAL_CHARS).coerceAtLeast(0)
         val to = (selStart + INITIAL_CHARS).coerceAtMost(text.length)
         val sb = SpannableStringBuilder(text)
@@ -303,7 +322,7 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
     private fun styleViewport() {
         val l = layout ?: return
         val e = text ?: return
-        if (loading || e.isEmpty()) return
+        if (loading || e.isEmpty() || !stylingEnabled) return
         val top = (scrollY - compoundPaddingTop).coerceAtLeast(0)
         val v0 = l.getLineStart(l.getLineForVertical(top))
         val v1 = l.getLineEnd(l.getLineForVertical(top + height))
