@@ -114,4 +114,11 @@ class CoreTest {
         h.onChange(EditState("hello?", 6, 6), 10_001)
         assertFalse(h.canRedo)
     }
+
+    @Test fun linkButtonAgainJumpsIntoTheAddress() {
+        val a = Formatting.insertLink(EditState("", 0, 0))
+        assertEquals("[]()", a.text); assertEquals(1, a.selStart)
+        val b = Formatting.insertLink(EditState("[hi]()", 3, 3))
+        assertEquals(5, b.selStart); assertEquals("[hi]()", b.text)
+    }
 }

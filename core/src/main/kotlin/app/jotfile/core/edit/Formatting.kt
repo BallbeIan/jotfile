@@ -176,7 +176,20 @@ object Formatting {
 
     // ---- links and images ----
 
+    /** With the cursor inside a link's text (`[te|xt](...)`), returns the state with the cursor inside its parentheses. */
+    private fun intoAddress(s: EditState): EditState? {
+        if (s.lo != s.hi) return null
+        val t = s.text
+        val ls = lineStart(t, s.lo)
+        val open = t.lastIndexOf('[', s.lo - 1).takeIf { it >= ls } ?: return null
+        if (t.indexOf(']', open).let { it in ls until s.lo }) return null   // already past the closing bracket
+        val close = t.indexOf(']', s.lo)
+        if (close < 0 || close >= lineEnd(t, s.lo) || close + 1 >= t.length || t[close + 1] != '(') return null
+        return EditState(t, close + 2, close + 2)
+    }
+
     fun insertLink(s: EditState): EditState {
+        intoAddress(s)?.let { return it }
         val sel = s.text.substring(s.lo, s.hi)
         val isUrl = sel.startsWith("http://") || sel.startsWith("https://")
         return when {
@@ -195,6 +208,7 @@ object Formatting {
     }
 
     fun insertImage(s: EditState): EditState {
+        intoAddress(s)?.let { return it }
         val sel = s.text.substring(s.lo, s.hi)
         return if (sel.isEmpty()) splice(s, "![]()", s.lo + 4) else splice(s, "![$sel]()", s.lo + sel.length + 4)
     }
