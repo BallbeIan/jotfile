@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,7 +63,7 @@ fun TrashScreen(app: AppState) {
                                 Row {
                                     TextButton(onClick = { list.restore(f) }) { Text("Restore") }
                                     TextButton(onClick = { confirmDelete = f }) { Text("Delete forever", color = scheme.error) }
-                                    Text(formatDate(f.modifiedMillis), Modifier.weight(1f).padding(top = 12.dp), fontSize = 12.sp, color = scheme.onSurfaceVariant)
+                                    Text(formatDate(LocalContext.current, f.modifiedMillis), Modifier.weight(1f).padding(top = 12.dp), fontSize = 12.sp, color = scheme.onSurfaceVariant)
                                 }
                             }
                             HorizontalDivider(color = scheme.outlineVariant)

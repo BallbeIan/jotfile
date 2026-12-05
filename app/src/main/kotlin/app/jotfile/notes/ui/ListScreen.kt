@@ -260,7 +260,7 @@ private fun NoteItem(n: NoteSummary, list: ListState, app: AppState, show: (List
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (n.pinned) Icon(Icons.Filled.PushPin, null, Modifier.padding(end = 6.dp), tint = MaterialTheme.colorScheme.primary)
                 Text(n.title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(formatDate(n.modifiedMillis), Modifier.padding(start = 8.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(formatDate(LocalContext.current, n.modifiedMillis), Modifier.padding(start = 8.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (n.preview.isNotEmpty()) Text(n.preview, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (n.conflictOf != null) Text("Conflicted copy of ${n.conflictOf}", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
@@ -306,11 +306,11 @@ private fun highlight(snippet: String, color: androidx.compose.ui.graphics.Color
     }
 }
 
-fun formatDate(millis: Long): String {
+fun formatDate(context: android.content.Context, millis: Long): String {
     val now = System.currentTimeMillis()
     return when {
-        DateUtils.isToday(millis) -> DateUtils.formatDateTime(null, millis, DateUtils.FORMAT_SHOW_TIME)
-        now - millis < 6 * DateUtils.DAY_IN_MILLIS && millis < now -> DateUtils.formatDateTime(null, millis, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY)
-        else -> DateUtils.formatDateTime(null, millis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_YEAR)
+        DateUtils.isToday(millis) -> DateUtils.formatDateTime(context, millis, DateUtils.FORMAT_SHOW_TIME)
+        now - millis < 6 * DateUtils.DAY_IN_MILLIS && millis < now -> DateUtils.formatDateTime(context, millis, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY)
+        else -> DateUtils.formatDateTime(context, millis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_YEAR)
     }
 }
