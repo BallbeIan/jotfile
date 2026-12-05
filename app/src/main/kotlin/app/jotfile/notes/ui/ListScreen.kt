@@ -18,13 +18,30 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items as gridItems
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed as gridItemsIndexed
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.draw.clip
+import app.jotfile.notes.ListLayout
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Sort
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Folder
@@ -75,7 +92,7 @@ import app.jotfile.notes.list.ListState
 
 private val Gap = 16.dp
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ListScreen(app: AppState) {
     val list = app.list
@@ -84,6 +101,7 @@ fun ListScreen(app: AppState) {
     var sortMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<ListDialog?>(null) }
+    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     BackHandler(enabled = list.searching || list.folder.isNotEmpty()) {
         if (list.searching) list.changeQuery("") else list.up()
@@ -92,14 +110,16 @@ fun ListScreen(app: AppState) {
 
     Surface(Modifier.fillMaxSize(), color = scheme.background, contentColor = scheme.onBackground) {
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(start = if (list.folder.isEmpty()) Gap else 4.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (list.folder.isNotEmpty()) IconButton(onClick = { list.up() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
-                    Text(
-                        if (list.folder.isEmpty()) stringResourceAppName() else list.folder.substringAfterLast('/'),
-                        Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+            Column(Modifier.widthIn(max = 720.dp).fillMaxSize().nestedScroll(scroll.nestedScrollConnection)) {
+                LargeTopAppBar(
+                    title = {
+                        Text(
+                            if (list.folder.isEmpty()) stringResourceAppName() else list.folder.substringAfterLast('/'),
+                            Modifier.semantics { heading() }, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    navigationIcon = { if (list.folder.isNotEmpty()) IconButton(onClick = { list.up() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } },
+                    actions = {
                     Box {
                         IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Outlined.Sort, "Sort") }
                         DropdownMenu(sortMenu, { sortMenu = false }) {
@@ -128,7 +148,11 @@ fun ListScreen(app: AppState) {
                             }
                         }
                     }
-                }
+                    },
+                    windowInsets = WindowInsets(0),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = scheme.background, scrolledContainerColor = scheme.background),
+                    scrollBehavior = scroll,
+                )
 
                 list.problem?.let { why -> ProblemView(app, why); return@Column }
                 if (list.indexing.isNotEmpty()) Text(list.indexing, Modifier.padding(horizontal = Gap), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
@@ -144,13 +168,16 @@ fun ListScreen(app: AppState) {
                     }
                 }
 
+                if (list.listing.folders.isNotEmpty() && !list.searching && list.tag == null) FolderStrip(list)
+
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (list.searching) SearchResults(list, app) else Notes(list, app) { dialog = it }
                     FloatingActionButton(
                         onClick = { app.newNote() },
                         modifier = Modifier.align(Alignment.BottomEnd).padding(Gap),
                         containerColor = scheme.primary, contentColor = scheme.onPrimary,
-                    ) { Icon(Icons.Filled.Add, "New note") }
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                    ) { Icon(Icons.Outlined.Edit, "New note") }
                 }
             }
         }
@@ -233,18 +260,54 @@ private fun Notes(list: ListState, app: AppState, show: (ListDialog) -> Unit) {
         }
         return
     }
-    LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(start = Gap, end = Gap, bottom = 96.dp)) {
-        if (l.folders.isNotEmpty()) {
-            item { SectionLabel("Folders") }
-            groupRows(l.folders.size, { "f:" + l.folders[it].path }) { i -> FolderItem(l.folders[i]) { list.openFolder(l.folders[i].path) } }
+    if (app.settings.listLayout == ListLayout.Grid) {
+        LazyVerticalStaggeredGrid(
+            columns = StaggeredGridCells.Adaptive(170.dp),
+            contentPadding = PaddingValues(start = Gap, end = Gap, bottom = 96.dp),
+            verticalItemSpacing = 10.dp, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (l.pinned.isNotEmpty()) {
+                item(span = StaggeredGridItemSpan.FullLine, key = "h:pinned") { SectionLabel("Pinned") }
+                gridItems(l.pinned, key = { "p:" + it.path }) { n -> NoteItem(n, list, app, show, card = true) }
+            }
+            if (l.notes.isNotEmpty()) {
+                item(span = StaggeredGridItemSpan.FullLine, key = "h:notes") { SectionLabel("Notes") }
+                gridItems(l.notes, key = { "n:" + it.path }) { n -> NoteItem(n, list, app, show, card = true) }
+            }
         }
+        return
+    }
+    val lines = app.settings.lines
+    LazyColumn(contentPadding = PaddingValues(start = Gap, end = Gap, bottom = 96.dp)) {
         if (l.pinned.isNotEmpty()) {
             item { SectionLabel("Pinned") }
-            groupRows(l.pinned.size, { "p:" + l.pinned[it].path }) { i -> NoteItem(l.pinned[i], list, app, show) }
+            groupRows(l.pinned.size, { "p:" + l.pinned[it].path }, lines) { i -> NoteItem(l.pinned[i], list, app, show) }
         }
         if (l.notes.isNotEmpty()) {
-            item { SectionLabel(if (l.pinned.isEmpty() && l.folders.isEmpty()) "Notes" else "Notes") }
-            groupRows(l.notes.size, { "n:" + l.notes[it].path }) { i -> NoteItem(l.notes[i], list, app, show) }
+            item { SectionLabel("Notes") }
+            groupRows(l.notes.size, { "n:" + l.notes[it].path }, lines) { i -> NoteItem(l.notes[i], list, app, show) }
+        }
+    }
+}
+
+/** Folders along the top, each with its own colour. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FolderStrip(list: ListState) {
+    LazyRow(contentPadding = PaddingValues(horizontal = Gap, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        items(list.listing.folders, key = { it.path }) { f ->
+            val c = folderColor(f.path)
+            Row(
+                Modifier.clip(RoundedCornerShape(16.dp)).background(c.copy(alpha = 0.16f))
+                    .semantics(mergeDescendants = true) {}
+                    .combinedClickable(onClickLabel = "Open folder", onClick = { list.openFolder(f.path) })
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Folder, null, Modifier.size(20.dp), tint = c)
+                Text(f.name, Modifier.padding(start = 8.dp).widthIn(max = 160.dp), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(f.noteCount.toString(), Modifier.padding(start = 8.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
@@ -255,16 +318,16 @@ private fun SectionLabel(text: String) {
 }
 
 /**
- * An iOS-style grouped block: rounded at the top and bottom, hairline dividers between rows. Each row is its own lazy
+ * A grouped block: rounded at the top and bottom, optional hairline dividers between rows. Each row is its own lazy
  * item, so a folder of a thousand notes only builds the rows on screen.
  */
-private fun androidx.compose.foundation.lazy.LazyListScope.groupRows(count: Int, key: (Int) -> Any, row: @Composable (Int) -> Unit) {
+private fun androidx.compose.foundation.lazy.LazyListScope.groupRows(count: Int, key: (Int) -> Any, lines: Boolean = true, row: @Composable (Int) -> Unit) {
     items(count, key = key) { i ->
         val r = 14.dp
         val shape = RoundedCornerShape(topStart = if (i == 0) r else 0.dp, topEnd = if (i == 0) r else 0.dp, bottomStart = if (i == count - 1) r else 0.dp, bottomEnd = if (i == count - 1) r else 0.dp)
         Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Column {
-                if (i > 0) HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                if (i > 0 && lines) HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 row(i)
             }
         }
@@ -273,28 +336,20 @@ private fun androidx.compose.foundation.lazy.LazyListScope.groupRows(count: Int,
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FolderItem(f: FolderRow, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.combinedClickable(onClickLabel = "Open folder", onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.Folder, null, tint = MaterialTheme.colorScheme.primary)
-        Text(f.name, Modifier.weight(1f).padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(f.noteCount.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun NoteItem(n: NoteSummary, list: ListState, app: AppState, show: (ListDialog) -> Unit) {
+private fun NoteItem(n: NoteSummary, list: ListState, app: AppState, show: (ListDialog) -> Unit, card: Boolean = false) {
     var menu by remember { mutableStateOf(false) }
-    Box {
+    Box(if (card) Modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer) else Modifier) {
         Column(
             Modifier.fillMaxWidth().semantics(mergeDescendants = true) { if (n.pinned) stateDescription = "Pinned" }.combinedClickable(onClickLabel = if (n.conflictOf != null) "Compare versions" else "Open note", onClick = { if (n.conflictOf != null) app.openConflict(n.path) else app.openNote(n.path) }, onLongClickLabel = "Note actions", onLongClick = { menu = true }).padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
+            val date = formatDate(LocalContext.current, n.modifiedMillis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (n.pinned) Icon(Icons.Filled.PushPin, null, Modifier.padding(end = 6.dp), tint = MaterialTheme.colorScheme.primary)
-                Text(n.title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(formatDate(LocalContext.current, n.modifiedMillis), Modifier.padding(start = 8.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(n.title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = if (card) 2 else 1, overflow = TextOverflow.Ellipsis)
+                if (!card) Text(date, Modifier.padding(start = 8.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (n.preview.isNotEmpty()) Text(n.preview, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (n.preview.isNotEmpty()) Text(n.preview, Modifier.padding(top = if (card) 4.dp else 0.dp), fontSize = 14.sp, maxLines = if (card) 6 else 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (card) Text(date, Modifier.padding(top = 8.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (n.conflictOf != null) Text("Conflicted copy of ${n.conflictOf} · tap to compare", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
             if (n.tags.isNotEmpty()) Text(n.tags.joinToString("  ") { "#$it" }, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary)
         }

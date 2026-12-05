@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.jotfile.notes.AppState
 import app.jotfile.notes.BuildConfig
+import app.jotfile.notes.ListLayout
 import app.jotfile.notes.TextSize
 import app.jotfile.notes.ThemeMode
 
@@ -78,6 +79,22 @@ fun SettingsScreen(app: AppState) {
                         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                         fontSize = s.textSize.sp.sp, lineHeight = (s.textSize.sp * 1.4f).sp,
                     )
+                }
+
+                Header("Notes list")
+                Card {
+                    Text("Layout", Modifier.padding(16.dp, 14.dp, 16.dp, 4.dp), fontWeight = FontWeight.Medium)
+                    FlowRow(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+                        ListLayout.entries.forEach { l -> FilterChip(selected = s.listLayout == l, onClick = { s.changeListLayout(l) }, label = { Text(l.label) }, modifier = Modifier.padding(horizontal = 4.dp)) }
+                    }
+                    HorizontalDivider(Modifier.padding(start = 16.dp), color = scheme.outlineVariant)
+                    Row(Modifier.fillMaxWidth().clickable { s.changeLines(!s.lines) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Lines between notes")
+                            Text("A thin grey line between notes in the list layout.", fontSize = 12.sp, color = scheme.onSurfaceVariant)
+                        }
+                        Switch(checked = s.lines, onCheckedChange = { s.changeLines(it) })
+                    }
                 }
 
                 Header("Home-screen widget")
