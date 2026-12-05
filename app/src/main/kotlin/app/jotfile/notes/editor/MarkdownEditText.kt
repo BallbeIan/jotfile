@@ -1,6 +1,7 @@
 package app.jotfile.notes.editor
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Typeface
 import android.text.Editable
 import android.text.Layout
@@ -16,10 +17,14 @@ import android.view.Choreographer
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.inputmethod.InputMethodManager
+import android.widget.EdgeEffect
 import android.widget.EditText
 import android.widget.OverScroller
 import androidx.core.graphics.ColorUtils
+import androidx.core.widget.EdgeEffectCompat
+import kotlin.math.abs
 import app.jotfile.core.edit.EditState
 import app.jotfile.core.markdown.MarkdownScanner
 import app.jotfile.core.markdown.MdSpan
@@ -197,6 +202,8 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
         theme.set(textColor, accentColor)
         setTextColor(textColor)
         highlightColor = ColorUtils.setAlphaComponent(accentColor, 90)
+        edgeTop.color = accentColor
+        edgeBottom.color = accentColor
         invalidate()
     }
 
@@ -276,13 +283,28 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
         requestViewportCheck()
     }
 
-    // An EditText drags but does not fling, so add it: the gesture detector watches the same touches.
+    // An EditText drags but does not fling or show overscroll, so add both. The gesture detector and the edge
+    // effects watch the same touches that the EditText's own drag-scrolling handles.
     private val flinger = OverScroller(context)
+    private val edgeTop = EdgeEffect(context)
+    private val edgeBottom = EdgeEffect(context)
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var lastY = 0f
+    private var dragged = false
+    private var flingDirection = 0   // +1 towards the end of the note, -1 towards the start
+
+    private fun scrollRange(): Int {
+        val l = layout ?: return 0
+        return (l.height + compoundPaddingTop + compoundPaddingBottom - height).coerceAtLeast(0)
+    }
+
     private val flingDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
-            val l = layout ?: return false
-            val max = (l.height + compoundPaddingTop + compoundPaddingBottom - height).coerceAtLeast(0)
+            val max = scrollRange()
             if (max == 0) return false
+            flingDirection = if (velocityY < 0) 1 else -1
             flinger.fling(0, scrollY, 0, -velocityY.toInt(), 0, 0, 0, max)
             postInvalidateOnAnimation()
             return false
@@ -290,17 +312,83 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
     })
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) flinger.forceFinished(true)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                flinger.forceFinished(true)
+                downX = event.x; downY = event.y; lastY = event.y
+                dragged = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!dragged && (abs(event.x - downX) > touchSlop || abs(event.y - downY) > touchSlop)) dragged = true
+                pullEdges(event.y - lastY, event.x)
+                lastY = event.y
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                edgeTop.onRelease()
+                edgeBottom.onRelease()
+                invalidate()
+            }
+        }
         flingDetector.onTouchEvent(event)
+        // A touch that ends a drag must not count as a tap: TextView shows the keyboard when a touch ends on a
+        // focused field, which is what happened when dragging past the top. (Not while a selection is being made.)
+        if (event.actionMasked == MotionEvent.ACTION_UP && dragged && !hasSelection()) {
+            val cancel = MotionEvent.obtain(event)
+            cancel.action = MotionEvent.ACTION_CANCEL
+            val handled = super.onTouchEvent(cancel)
+            cancel.recycle()
+            return handled
+        }
         return super.onTouchEvent(event)
+    }
+
+    /** Feeds a finger drag that goes past either end of the note into the overscroll effect. */
+    private fun pullEdges(dy: Float, x: Float) {
+        if (height == 0 || width == 0) return
+        val d = dy / height
+        val at = x / width
+        val range = scrollRange()
+        if ((scrollY <= 0 && dy > 0) || (!edgeTop.isFinished && dy < 0)) EdgeEffectCompat.onPullDistance(edgeTop, d, at)
+        if ((scrollY >= range && dy < 0) || (!edgeBottom.isFinished && dy > 0)) EdgeEffectCompat.onPullDistance(edgeBottom, -d, 1 - at)
+        if (!edgeTop.isFinished || !edgeBottom.isFinished) postInvalidateOnAnimation()
     }
 
     override fun computeScroll() {
         super.computeScroll()
         if (flinger.computeScrollOffset()) {
-            scrollTo(0, flinger.currY)
+            val y = flinger.currY
+            scrollTo(0, y)
+            if (flingDirection < 0 && y <= 0) {
+                edgeTop.onAbsorb(flinger.currVelocity.toInt())
+                flinger.abortAnimation()
+            } else if (flingDirection > 0 && y >= scrollRange()) {
+                edgeBottom.onAbsorb(flinger.currVelocity.toInt())
+                flinger.abortAnimation()
+            }
             postInvalidateOnAnimation()
         }
+    }
+
+    override fun draw(canvas: Canvas) {
+        super.draw(canvas)
+        // The canvas is already translated by the scroll position, as in ScrollView.draw.
+        var more = false
+        if (!edgeTop.isFinished) {
+            val save = canvas.save()
+            edgeTop.setSize(width, height)
+            canvas.translate(scrollX.toFloat(), 0f)
+            more = edgeTop.draw(canvas) || more
+            canvas.restoreToCount(save)
+        }
+        if (!edgeBottom.isFinished) {
+            val save = canvas.save()
+            edgeBottom.setSize(width, height)
+            canvas.translate(-width + scrollX.toFloat(), (scrollRange() + height).toFloat())
+            canvas.rotate(180f, width.toFloat(), 0f)
+            more = edgeBottom.draw(canvas) || more
+            canvas.restoreToCount(save)
+        }
+        if (more) postInvalidateOnAnimation()
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
