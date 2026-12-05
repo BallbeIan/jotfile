@@ -126,6 +126,8 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
     private var styledFrom = 0   // the range that currently carries spans
     private var styledTo = 0
     private var viewportPending = false
+    private var holdScroll = false   // true while styling-driven layout changes settle; see bringPointIntoView
+    private var holdToken = 0
 
     /** Turning styling off removes every span, which separates styling problems from plain EditText behaviour. */
     var stylingEnabled = true
@@ -174,6 +176,7 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
 
             override fun afterTextChanged(e: Editable) {
                 if (loading) return
+                if (!quiet) holdScroll = false
                 val text = e.toString()
                 val t0 = System.nanoTime()
                 if (!stylingEnabled) {
@@ -243,7 +246,20 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
 
     override fun onSelectionChanged(selStart: Int, selEnd: Int) {
         super.onSelectionChanged(selStart, selEnd)
-        if (!quiet && !loading) host?.onSelection(selStart, selEnd)
+        if (!quiet && !loading) { holdScroll = false; host?.onSelection(selStart, selEnd) }
+    }
+
+    /**
+     * TextView scrolls the caret into view after any layout change. Scroll-time styling changes the layout, so while
+     * it settles that would yank the view back to wherever the caret was left. Typing or moving the caret clears it.
+     */
+    override fun bringPointIntoView(offset: Int): Boolean = if (holdScroll) false else super.bringPointIntoView(offset)
+
+    private fun holdScrollWhileSettling() {
+        holdScroll = true
+        val token = ++holdToken
+        val c = Choreographer.getInstance()
+        c.postFrameCallback { c.postFrameCallback { if (token == holdToken) holdScroll = false } }
     }
 
     // ---- styling ----
@@ -416,12 +432,32 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
         val from = lineStart(e, (v0 - margin).coerceAtLeast(0))
         val to = lineEnd(e, (v1 + margin).coerceAtMost(e.length))
         val fresh = scanned ?: MarkdownScanner.scan(e.toString()).also { scanned = it }
+
+        // Remember which line is at the top of the screen, so a change in line heights above it can be compensated.
+        val anchorLine = l.getLineForVertical(top)
+        val anchorOffset = l.getLineStart(anchorLine)
+        val anchorOnScreen = l.getLineTop(anchorLine) - (scrollY - compoundPaddingTop)
+        holdScrollWhileSettling()
+
         restyle(e, fresh, from, to)
         for (sp in e.getSpans(0, e.length, MdTag::class.java)) {
             if (e.getSpanEnd(sp) <= from || e.getSpanStart(sp) >= to) e.removeSpan(sp)
         }
         styledFrom = from
         styledTo = to
+
+        val after = layout ?: return
+        val wanted = (after.getLineTop(after.getLineForOffset(anchorOffset)) - anchorOnScreen + compoundPaddingTop)
+            .coerceIn(0, scrollRange())
+        if (wanted != scrollY) {
+            scrollTo(0, wanted)
+            if (!flinger.isFinished) {
+                // The running fling works in absolute positions: restart it from here with the same speed.
+                val speed = flinger.currVelocity.toInt() * flingDirection
+                flinger.forceFinished(true)
+                flinger.fling(0, wanted, 0, speed, 0, 0, 0, scrollRange())
+            }
+        }
     }
 
     /** True when the lines around [a, b) hold a code fence or a `---` line, which can change styling further down. */
