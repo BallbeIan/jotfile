@@ -91,7 +91,16 @@ class EditorState(private val repo: NoteRepository) : MarkdownEditText.Host {
         sync()
     }
 
+    /** Closes the on-screen keyboard and takes focus off the text, so it doesn't stay open on the next screen. */
+    fun hideKeyboard() {
+        val v = view ?: return
+        v.clearFocus()
+        (v.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+            .hideSoftInputFromWindow(v.windowToken, 0)
+    }
+
     fun detach() {
+        hideKeyboard()
         view?.host = null
         view = null
     }

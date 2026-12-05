@@ -63,7 +63,7 @@ fun EditorScreen(state: EditorState, onBack: () -> Unit, onDelete: () -> Unit) {
     var showTags by remember { mutableStateOf(false) }
     var showMove by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    BackHandler(onBack = onBack)
+    BackHandler(onBack = { state.hideKeyboard(); onBack() })
     DisposableEffect(state) { onDispose { state.detach() } }
     val context = LocalContext.current
 
@@ -75,7 +75,7 @@ fun EditorScreen(state: EditorState, onBack: () -> Unit, onDelete: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = scheme.background, contentColor = scheme.onBackground) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to notes") }
+                IconButton(onClick = { state.hideKeyboard(); onBack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to notes") }
                 Column(Modifier.weight(1f)) {
                     Text(state.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     // Save state, and the prototype timing read-out. It lives up here because the editor view is drawn

@@ -196,9 +196,16 @@ class ListState(
 
     fun deleteTestNotes() = background {
         val st = repo.storage
-        for (e in st.list("Stress test")) st.delete("Stress test/${e.name}")
+        main.post { indexing = "Deleting the test notes…" }
+        // A chosen folder deletes a whole folder in one go; private storage needs its files removed first.
         st.delete("Stress test")
-        if (st.list("Stress test").isEmpty()) main.post { message = "Test notes deleted" }
+        val left = st.list("Stress test")
+        for ((i, e) in left.withIndex()) {
+            st.delete("Stress test/${e.name}")
+            if (i % 50 == 0) main.post { indexing = "Deleting the test notes… ${i} of ${left.size}" }
+        }
+        if (left.isNotEmpty()) st.delete("Stress test")
+        main.post { indexing = ""; message = "Test notes deleted" }
         refresh()
     }
 

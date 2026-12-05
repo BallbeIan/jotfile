@@ -252,15 +252,15 @@ private fun Notes(list: ListState, app: AppState, show: (ListDialog) -> Unit) {
     LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(start = Gap, end = Gap, bottom = 96.dp)) {
         if (l.folders.isNotEmpty()) {
             item { SectionLabel("Folders") }
-            item { Group(l.folders.size) { i -> FolderItem(l.folders[i]) { list.openFolder(l.folders[i].path) } } }
+            groupRows(l.folders.size, { "f:" + l.folders[it].path }) { i -> FolderItem(l.folders[i]) { list.openFolder(l.folders[i].path) } }
         }
         if (l.pinned.isNotEmpty()) {
             item { SectionLabel("Pinned") }
-            item { Group(l.pinned.size) { i -> NoteItem(l.pinned[i], list, app, show) } }
+            groupRows(l.pinned.size, { "p:" + l.pinned[it].path }) { i -> NoteItem(l.pinned[i], list, app, show) }
         }
         if (l.notes.isNotEmpty()) {
             item { SectionLabel(if (l.pinned.isEmpty() && l.folders.isEmpty()) "Notes" else "Notes") }
-            item { Group(l.notes.size) { i -> NoteItem(l.notes[i], list, app, show) } }
+            groupRows(l.notes.size, { "n:" + l.notes[it].path }) { i -> NoteItem(l.notes[i], list, app, show) }
         }
     }
 }
@@ -270,12 +270,16 @@ private fun SectionLabel(text: String) {
     Text(text.uppercase(), Modifier.padding(start = 12.dp, top = 20.dp, bottom = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** An iOS-style grouped block: rounded, with hairline dividers between rows. */
-@Composable
-private fun Group(count: Int, row: @Composable (Int) -> Unit) {
-    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Column {
-            for (i in 0 until count) {
+/**
+ * An iOS-style grouped block: rounded at the top and bottom, hairline dividers between rows. Each row is its own lazy
+ * item, so a folder of a thousand notes only builds the rows on screen.
+ */
+private fun androidx.compose.foundation.lazy.LazyListScope.groupRows(count: Int, key: (Int) -> Any, row: @Composable (Int) -> Unit) {
+    items(count, key = key) { i ->
+        val r = 14.dp
+        val shape = RoundedCornerShape(topStart = if (i == 0) r else 0.dp, topEnd = if (i == 0) r else 0.dp, bottomStart = if (i == count - 1) r else 0.dp, bottomEnd = if (i == count - 1) r else 0.dp)
+        Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Column {
                 if (i > 0) HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 row(i)
             }
@@ -326,14 +330,12 @@ private fun SearchResults(list: ListState, app: AppState) {
         return
     }
     LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(start = Gap, end = Gap, bottom = 96.dp, top = 8.dp)) {
-        item {
-            Group(list.results.size) { i ->
-                val r = list.results[i]
-                Column(Modifier.fillMaxWidth().combinedClickable(onClick = { app.openNote(r.note.path) }).padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Text(r.note.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(highlight(r.snippet, MaterialTheme.colorScheme.primary), fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (r.note.folder.isNotEmpty()) Text(r.note.folder.replace("/", " › "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+        groupRows(list.results.size, { "s:" + list.results[it].note.path }) { i ->
+            val r = list.results[i]
+            Column(Modifier.fillMaxWidth().combinedClickable(onClick = { app.openNote(r.note.path) }).padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Text(r.note.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(highlight(r.snippet, MaterialTheme.colorScheme.primary), fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (r.note.folder.isNotEmpty()) Text(r.note.folder.replace("/", " › "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

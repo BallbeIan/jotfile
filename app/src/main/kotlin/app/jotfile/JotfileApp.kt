@@ -53,11 +53,20 @@ class JotfileApp : Application() {
         val uri = locationUri ?: return null
         val granted = contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission && it.isWritePermission }
         if (!granted) return "Jotfile no longer has permission to use this folder."
-        val docUri = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
-        val found = try {
-            contentResolver.query(docUri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { it.moveToFirst() } ?: false
+        val rootId = DocumentsContract.getTreeDocumentId(uri)
+        val docUri = DocumentsContract.buildDocumentUriUsingTree(uri, rootId)
+        val gone = "The folder can't be found. It may have been moved, deleted, or its drive is not connected."
+        // The folder must still exist, still be a folder, and still be listable.
+        val isFolder = try {
+            contentResolver.query(docUri, arrayOf(DocumentsContract.Document.COLUMN_MIME_TYPE), null, null, null)?.use {
+                it.moveToFirst() && it.getString(0) == DocumentsContract.Document.MIME_TYPE_DIR
+            } ?: false
         } catch (e: Exception) { false }
-        return if (found) null else "The folder can't be found. It may have been moved, deleted, or its drive is not connected."
+        if (!isFolder) return gone
+        val listable = try {
+            contentResolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(uri, rootId), arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)?.use { true } ?: false
+        } catch (e: Exception) { false }
+        return if (listable) null else gone
     }
 
     private companion object { const val KEY_TREE = "tree_uri" }
