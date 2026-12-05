@@ -8,7 +8,9 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.TextWatcher
+import android.text.style.CharacterStyle
 import android.text.style.MetricAffectingSpan
+import android.text.style.UpdateAppearance
 import android.util.TypedValue
 import android.view.Choreographer
 import android.view.Gravity
@@ -17,6 +19,7 @@ import android.widget.EditText
 import androidx.core.graphics.ColorUtils
 import app.jotfile.core.edit.EditState
 import app.jotfile.core.markdown.MarkdownScanner
+import app.jotfile.core.markdown.MdSpan
 import app.jotfile.core.markdown.SpanKind
 import app.jotfile.notes.R
 
@@ -38,25 +41,33 @@ class MdTheme {
     }
 }
 
-/** One styled range. Syntax characters ([SpanKind.Marker]) are dimmed; everything else is applied by kind. */
-class MdStyleSpan(val kind: SpanKind, private val theme: MdTheme) : MetricAffectingSpan() {
+/** Common type of all styling spans, so they can be found together. */
+interface MdTag { val kind: SpanKind }
+
+private val METRIC_KINDS = setOf(
+    SpanKind.Heading1, SpanKind.Heading2, SpanKind.Heading3, SpanKind.Heading4,
+    SpanKind.Bold, SpanKind.Italic, SpanKind.Code, SpanKind.CodeBlock,
+)
+
+fun newMdSpan(kind: SpanKind, theme: MdTheme): Any = if (kind in METRIC_KINDS) MdMetricSpan(kind, theme) else MdPaintSpan(kind, theme)
+
+/**
+ * Styles that change glyph size or font (headings, bold, italic, code). These make the text layout reflow whenever
+ * they are added, removed or shifted by typing, so they must be kept few: only the visible part of the note has spans.
+ */
+class MdMetricSpan(override val kind: SpanKind, private val theme: MdTheme) : MetricAffectingSpan(), MdTag {
     override fun updateMeasureState(tp: TextPaint) = apply(tp)
     override fun updateDrawState(tp: TextPaint) = apply(tp)
 
     private fun apply(tp: TextPaint) {
         when (kind) {
-            SpanKind.Marker -> tp.color = theme.marker
-            SpanKind.FrontMatter -> { tp.typeface = Typeface.MONOSPACE; tp.textSize *= 0.85f; tp.color = theme.frontMatter }
             SpanKind.Heading1 -> { tp.textSize *= 1.6f; style(tp, Typeface.BOLD) }
             SpanKind.Heading2 -> { tp.textSize *= 1.3f; style(tp, Typeface.BOLD) }
             SpanKind.Heading3 -> { tp.textSize *= 1.12f; style(tp, Typeface.BOLD) }
             SpanKind.Heading4, SpanKind.Bold -> style(tp, Typeface.BOLD)
             SpanKind.Italic -> style(tp, Typeface.ITALIC)
-            SpanKind.Strike -> tp.isStrikeThruText = true
             SpanKind.Code, SpanKind.CodeBlock -> { tp.typeface = Typeface.MONOSPACE; tp.textSize *= 0.9f; tp.bgColor = theme.codeBg }
-            SpanKind.Quote -> { tp.color = theme.quote; style(tp, Typeface.ITALIC) }
-            SpanKind.Link -> { tp.color = theme.accent; tp.isUnderlineText = true }
-            SpanKind.Image -> { tp.color = theme.accent; style(tp, Typeface.ITALIC) }
+            else -> {}
         }
     }
 
@@ -66,11 +77,27 @@ class MdStyleSpan(val kind: SpanKind, private val theme: MdTheme) : MetricAffect
     }
 }
 
+/** Colour-only styles (dimmed syntax, links, strikethrough, quotes, front matter). Cheap: they never cause a reflow. */
+class MdPaintSpan(override val kind: SpanKind, private val theme: MdTheme) : CharacterStyle(), UpdateAppearance, MdTag {
+    override fun updateDrawState(tp: TextPaint) {
+        when (kind) {
+            SpanKind.Marker -> tp.color = theme.marker
+            SpanKind.FrontMatter -> tp.color = theme.frontMatter
+            SpanKind.Quote -> tp.color = theme.quote
+            SpanKind.Strike -> tp.isStrikeThruText = true
+            SpanKind.Link -> { tp.color = theme.accent; tp.isUnderlineText = true }
+            SpanKind.Image -> tp.color = theme.accent
+            else -> {}
+        }
+    }
+}
+
 /**
- * A plain EditText whose Markdown styling is kept up to date incrementally: after an edit only the changed lines
- * are compared with the freshly scanned spans, so typing in a very long note stays cheap. (A Compose text field
- * relays out and restyles the whole note on every keystroke.) Edits that touch a code fence or front matter
- * delimiter can restyle lines further down, so those compare the whole note.
+ * A plain EditText whose Markdown styling is kept up to date incrementally, and only for the visible part of the
+ * note (plus a screen of margin each side). Spans exist only there because every layout-affecting span that
+ * shifts while typing makes Android reflow, which freezes the app on a long note. After an edit only the changed
+ * lines are compared with a fresh scan; scrolling styles newly visible text. Edits that touch a code fence or
+ * front matter delimiter compare the whole styled range, since they can restyle lines further down.
  */
 class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(context) {
     interface Host {
@@ -88,6 +115,10 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
     private var editStartNanos = 0L
     private var styleMs = 0.0
     private var framePending = false
+    private var styledFrom = 0   // the range that currently carries spans
+    private var styledTo = 0
+    private var viewportPending = false
+    private var scanned: List<MdSpan>? = null   // scan of the current text, reused when scrolling
 
     init {
         background = null
@@ -112,17 +143,26 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
             override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
                 changeStart = start
                 changeEnd = start + count
+                if (loading) return
+                val delta = count - before
+                fun map(p: Int) = when { p <= start -> p; p >= start + before -> p + delta; else -> start + count }
+                styledFrom = map(styledFrom)
+                styledTo = map(styledTo)
             }
 
             override fun afterTextChanged(e: Editable) {
                 if (loading) return
                 val text = e.toString()
                 val t0 = System.nanoTime()
+                val spans = MarkdownScanner.scan(text)
+                val ls = lineStart(e, changeStart)
+                val le = lineEnd(e, changeEnd)
                 if (structuralBefore || touchesStructure(e, changeStart, changeEnd)) {
-                    restyle(e, text, 0, e.length)
+                    restyle(e, spans, minOf(ls, styledFrom), maxOf(le, styledTo))
                 } else {
-                    restyle(e, text, lineStart(e, changeStart), lineEnd(e, changeEnd))
+                    restyle(e, spans, ls, le)
                 }
+                scanned = spans
                 styleMs = (System.nanoTime() - t0) / 1e6
                 if (!quiet) host?.onUserEdit(text, selectionStart, selectionEnd)
                 scheduleTiming()
@@ -138,15 +178,22 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
         invalidate()
     }
 
-    /** Replaces the whole note (new note, or the first load). Styles everything once, before the first layout. */
+    /** Replaces the whole note (new note, or the first load). Styles the part around the caret before the first layout. */
     fun loadText(text: String, selStart: Int = 0, selEnd: Int = selStart) {
+        val all = MarkdownScanner.scan(text)
+        val from = (selStart - INITIAL_CHARS).coerceAtLeast(0)
+        val to = (selStart + INITIAL_CHARS).coerceAtMost(text.length)
         val sb = SpannableStringBuilder(text)
-        for (f in MarkdownScanner.scan(text)) if (f.end > f.start) sb.setSpan(MdStyleSpan(f.kind, theme), f.start, f.end, flagsFor(f.kind))
+        for (f in all) if (f.end > f.start && f.start < to && f.end > from) sb.setSpan(newMdSpan(f.kind, theme), f.start, f.end, flagsFor(f.kind))
+        styledFrom = from
+        styledTo = to
+        scanned = all
         quiet = true; loading = true
         setText(sb, BufferType.EDITABLE)
         loading = false
         setSelection(selStart.coerceIn(0, text.length), selEnd.coerceIn(0, text.length))
         quiet = false
+        requestViewportCheck()
     }
 
     /** Moves the text to [s] by replacing only the part that differs, so spans and layout elsewhere are kept. */
@@ -174,27 +221,73 @@ class MarkdownEditText(context: Context, private val theme: MdTheme) : EditText(
 
     // ---- styling ----
 
+    private companion object {
+        const val INITIAL_CHARS = 2000
+        const val MIN_MARGIN_CHARS = 1500
+    }
+
     private fun flagsFor(kind: SpanKind): Int =
         Spanned.SPAN_EXCLUSIVE_EXCLUSIVE or if (kind == SpanKind.Marker) (1 shl Spanned.SPAN_PRIORITY_SHIFT) else 0
 
     private data class Key(val start: Int, val end: Int, val kind: SpanKind)
 
-    /** Makes the spans overlapping [from, to) match a fresh scan: removes stale ones, adds missing ones, leaves the rest. */
-    private fun restyle(e: Editable, text: String, from: Int, to: Int) {
+    /** Makes the spans overlapping [from, to) match [fresh]: removes stale ones, adds missing ones, leaves the rest. */
+    private fun restyle(e: Editable, fresh: List<MdSpan>, from0: Int, to0: Int) {
+        val from = lineStart(e, from0)   // whole lines only: the scan lists a line's spans together
+        val to = lineEnd(e, to0)
         fun inWindow(s: Int, en: Int) = if (from == to) s <= from && en >= from else s < to && en > from
-        val have = HashMap<Key, MdStyleSpan>()
-        for (sp in e.getSpans(from, to, MdStyleSpan::class.java)) {
+        val have = HashMap<Key, Any>()
+        for (sp in e.getSpans(from, to, MdTag::class.java)) {
             val s = e.getSpanStart(sp)
             val en = e.getSpanEnd(sp)
             if (!inWindow(s, en)) continue
             val k = Key(s, en, sp.kind)
             if (have.containsKey(k)) e.removeSpan(sp) else have[k] = sp
         }
-        for (f in MarkdownScanner.scan(text)) {
+        for (f in fresh) {
+            if (f.start >= to && from != to) break            // the scan is in text order
             if (f.end <= f.start || !inWindow(f.start, f.end)) continue
-            if (have.remove(Key(f.start, f.end, f.kind)) == null) e.setSpan(MdStyleSpan(f.kind, theme), f.start, f.end, flagsFor(f.kind))
+            if (have.remove(Key(f.start, f.end, f.kind)) == null) e.setSpan(newMdSpan(f.kind, theme), f.start, f.end, flagsFor(f.kind))
         }
         for (sp in have.values) e.removeSpan(sp)
+    }
+
+    override fun onScrollChanged(horiz: Int, vert: Int, oldHoriz: Int, oldVert: Int) {
+        super.onScrollChanged(horiz, vert, oldHoriz, oldVert)
+        requestViewportCheck()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        requestViewportCheck()
+    }
+
+    // Posted, because changing spans while the view is drawing or scrolling would request a layout mid-frame.
+    private fun requestViewportCheck() {
+        if (viewportPending) return
+        viewportPending = true
+        post { viewportPending = false; styleViewport() }
+    }
+
+    /** Gives the visible text (plus a screen of margin) its spans and removes the spans far away from it. */
+    private fun styleViewport() {
+        val l = layout ?: return
+        val e = text ?: return
+        if (loading || e.isEmpty()) return
+        val top = (scrollY - paddingTop).coerceAtLeast(0)
+        val v0 = l.getLineStart(l.getLineForVertical(top))
+        val v1 = l.getLineEnd(l.getLineForVertical(top + height))
+        if (v0 >= styledFrom && v1 <= styledTo) return
+        val margin = maxOf(v1 - v0, MIN_MARGIN_CHARS)
+        val from = lineStart(e, (v0 - margin).coerceAtLeast(0))
+        val to = lineEnd(e, (v1 + margin).coerceAtMost(e.length))
+        val fresh = scanned ?: MarkdownScanner.scan(e.toString()).also { scanned = it }
+        restyle(e, fresh, from, to)
+        for (sp in e.getSpans(0, e.length, MdTag::class.java)) {
+            if (e.getSpanEnd(sp) <= from || e.getSpanStart(sp) >= to) e.removeSpan(sp)
+        }
+        styledFrom = from
+        styledTo = to
     }
 
     /** True when the lines around [a, b) hold a code fence or a `---` line, which can change styling further down. */
