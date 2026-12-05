@@ -1,4 +1,8 @@
 <resources>
     <!-- The accent colour is defined here and nowhere else (amber; darker on light, lighter on dark for contrast). -->
     <color name="accent">#FFB45309</color>
+    <!-- Home-screen widget surfaces (a widget can't use the app's Compose theme). -->
+    <color name="widget_bg">#FFFFFFFF</color>
+    <color name="widget_text">#FF1C1917</color>
+    <color name="widget_muted">#FF78716C</color>
 </resources>

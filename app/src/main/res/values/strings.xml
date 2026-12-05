@@ -12,4 +12,11 @@
     <string name="fmt_checkbox">Checkbox</string>
     <string name="fmt_link">Link</string>
     <string name="fmt_image">Image</string>
+    <string name="widget_label">Recent notes</string>
+    <string name="widget_description">Your latest notes, and a button to write a new one.</string>
+    <string name="widget_empty">No notes yet. Tap + to write one.</string>
+    <string name="widget_new">New note</string>
+    <string name="tile_label">New note</string>
+    <string name="shortcut_new_note">New note</string>
+    <string name="shared_saved">Saved as a new note</string>
 </resources>

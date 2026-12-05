@@ -76,6 +76,14 @@ class AppState(private val repo: NoteRepository, index: NoteIndex, prefs: Shared
 
     fun openNote(path: String) { feedEditor(); editor.openNote(path) { ok -> if (ok) screen = Screen.Editor } }
     fun newNote() { feedEditor(); editor.newNote(list.folder); screen = Screen.Editor }
+    /** Text shared from another app: saved as a new note at once, then shown. */
+    fun newSharedNote(body: String) {
+        feedEditor()
+        editor.newNote("", body)
+        screen = Screen.Editor
+        list.report("Saved as a new note")
+    }
+
     fun newStressNote() { feedEditor(); editor.newNote(list.folder, longNote(10_000)); screen = Screen.Editor }
 
     fun closeEditor() {

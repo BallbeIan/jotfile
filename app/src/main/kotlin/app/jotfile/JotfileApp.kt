@@ -13,6 +13,20 @@ import java.io.File
 import java.util.UUID
 
 class JotfileApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        // Long-press the app icon for "New note". Done in code because the debug build has a different package name.
+        try {
+            val intent = android.content.Intent(MainActivity.ACTION_NEW_NOTE).setClassName(this, MainActivity::class.java.name)
+            val shortcut = android.content.pm.ShortcutInfo.Builder(this, "new_note")
+                .setShortLabel(getString(R.string.shortcut_new_note))
+                .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_tile_new))
+                .setIntent(intent)
+                .build()
+            getSystemService(android.content.pm.ShortcutManager::class.java)?.dynamicShortcuts = listOf(shortcut)
+        } catch (e: Exception) { /* shortcuts are a nicety */ }
+    }
+
     private val prefs get() = getSharedPreferences("storage", MODE_PRIVATE)
 
     /** The folder the user chose for their notes, or null for Jotfile's own private storage (`files/notes`). */
