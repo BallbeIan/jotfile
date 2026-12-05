@@ -63,6 +63,9 @@ fun EditorScreen(state: EditorState, onBack: () -> Unit, onDelete: () -> Unit) {
     var showTags by remember { mutableStateOf(false) }
     var showMove by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    LaunchedEffect(state.keyboardRequest) {
+        if (state.takeKeyboardRequest()) { kotlinx.coroutines.delay(300); state.showKeyboard() }   // wait for the window to take focus
+    }
     BackHandler(onBack = { state.hideKeyboard(); onBack() })
     DisposableEffect(state) { onDispose { state.detach() } }
     val context = LocalContext.current

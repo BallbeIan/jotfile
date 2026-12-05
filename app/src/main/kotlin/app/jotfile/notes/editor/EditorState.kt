@@ -39,6 +39,11 @@ class EditorState(private val repo: NoteRepository) : MarkdownEditText.Host {
     var message by mutableStateOf<String?>(null)
         private set
 
+    /** Bumped when a new, empty note opens, so the screen can bring up the keyboard for it. */
+    var keyboardRequest by mutableStateOf(0)
+        private set
+    private var keyboardWanted = false
+
     private var view: MarkdownEditText? = null
     private var session: NoteSession? = null
     private val history = UndoHistory(EditState("", 0, 0))
@@ -66,6 +71,17 @@ class EditorState(private val repo: NoteRepository) : MarkdownEditText.Host {
     fun newNote(folder: String, body: String = "") {
         flush()
         start(repo.newNote(folder), body, saveNow = body.isNotEmpty())
+        if (body.isEmpty()) { keyboardWanted = true; keyboardRequest++ }
+    }
+
+    /** True once if the keyboard should come up for the note that just opened. */
+    fun takeKeyboardRequest(): Boolean = keyboardWanted.also { keyboardWanted = false }
+
+    fun showKeyboard() {
+        val v = view ?: return
+        v.requestFocus()
+        (v.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+            .showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
     }
 
     private fun start(s: NoteSession, text: String, saveNow: Boolean) {
