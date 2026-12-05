@@ -1,6 +1,8 @@
 <resources>
     <style name="Theme.Jotfile" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">#FFF2F2F7</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorControlActivated">@color/accent</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>

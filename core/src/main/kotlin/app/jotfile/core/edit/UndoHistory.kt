@@ -8,6 +8,8 @@ package app.jotfile.core.edit
 class UndoHistory(initial: EditState, private val maxSteps: Int = 200, private val groupMs: Long = 1000) {
     private enum class Kind { Insert, Delete, Other }
 
+    private companion object { const val SELECTION_GRACE_MS = 50L }
+
     var current: EditState = initial
         private set
     private val past = ArrayDeque<EditState>()
@@ -21,7 +23,8 @@ class UndoHistory(initial: EditState, private val maxSteps: Int = 200, private v
     fun onChange(new: EditState, nowMs: Long, newStep: Boolean = false) {
         val cur = current
         if (new.text == cur.text) {
-            if (new.selStart != cur.selStart || new.selEnd != cur.selEnd) lastKind = Kind.Other
+            // Platform editors report the caret a moment after the text; only a later move ends a typing group.
+            if ((new.selStart != cur.selStart || new.selEnd != cur.selEnd) && nowMs - lastAt > SELECTION_GRACE_MS) lastKind = Kind.Other
             current = new
             return
         }
