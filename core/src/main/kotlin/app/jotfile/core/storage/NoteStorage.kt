@@ -24,7 +24,7 @@ interface NoteStorage {
     /** Creates a new file. Returns false, and changes nothing, if [path] already exists. Never overwrites. */
     fun createExclusive(path: String, text: String): Boolean
 
-    /** Returns false, and changes nothing, if [from] is missing or [to] already exists. */
+    /** Renames or moves a file or a folder. Returns false, and changes nothing, if [from] is missing or [to] already exists. */
     fun rename(from: String, to: String): Boolean
 
     fun delete(path: String): Boolean
@@ -51,7 +51,7 @@ class InMemoryNoteStorage(private val clock: () -> Long = { counter++ }) : NoteS
             var cur = p
             while (cur.isNotEmpty()) { if (parent(cur) == dir) dirs += cur; cur = parent(cur) }
         }
-        for (d in dirs) out += StoredEntry(d.substringAfterLast('/'), true, 0, 0)
+        for (d in dirs) if (!d.substringAfterLast('/').startsWith(".")) out += StoredEntry(d.substringAfterLast('/'), true, 0, 0)
         return out
     }
 
@@ -62,15 +62,29 @@ class InMemoryNoteStorage(private val clock: () -> Long = { counter++ }) : NoteS
         files[path] = Item(text, clock())
         return true
     }
+    private fun isDir(path: String) = path in folders || files.keys.any { it.startsWith("$path/") } || folders.any { it.startsWith("$path/") }
+
     override fun rename(from: String, to: String): Boolean {
-        val f = files[from] ?: return false
-        if (to in files) return false
-        files.remove(from)
-        files[to] = f
+        val f = files[from]
+        if (f != null) {
+            if (to in files || isDir(to)) return false
+            files.remove(from)
+            files[to] = f
+            return true
+        }
+        if (!isDir(from) || to in files || isDir(to)) return false
+        for (k in files.keys.filter { it.startsWith("$from/") }) files[to + k.removePrefix(from)] = files.remove(k)!!
+        for (d in folders.filter { it == from || it.startsWith("$from/") }) { folders.remove(d); folders.add(to + d.removePrefix(from)) }
+        folders.add(to)
         return true
     }
-    override fun delete(path: String) = files.remove(path) != null
-    override fun exists(path: String) = path in files
+    override fun delete(path: String): Boolean {
+        if (files.remove(path) != null) return true
+        // A folder can only be deleted when it is empty, like on a real file system.
+        if (path in folders && files.keys.none { it.startsWith("$path/") } && folders.none { it.startsWith("$path/") }) return folders.remove(path)
+        return false
+    }
+    override fun exists(path: String) = path in files || isDir(path)
     override fun lastModified(path: String) = files[path]?.modified
     override fun createFolder(path: String) = folders.add(path)
 

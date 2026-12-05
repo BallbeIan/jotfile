@@ -45,19 +45,33 @@ object NoteFormat {
         (if (bom) BOM.toString() else "") + (frontMatter?.render() ?: "") + body
 
     /** A note's title: its first line with Markdown markers removed. Empty if there is no text. */
-    fun titleOf(body: String): String {
+    fun titleOf(body: String): String = titleAndPreview(body, 0).first
+
+    /** The title, and a plain-text preview made from the lines after it (at most [previewChars] characters). */
+    fun titleAndPreview(body: String, previewChars: Int = 140): Pair<String, String> {
+        var title = ""
+        val preview = StringBuilder()
         for (line in body.lineSequence()) {
-            var s = line.trim()
-            if (s.isEmpty()) continue
-            s = s.replace(Regex("^(?:>\\s*)+"), "")
-                .replace(Regex("^#{1,6}(?:\\s+|$)"), "")
-                .replace(Regex("^(?:[-*+]|\\d+[.)])\\s+(?:\\[[ xX]]\\s+)?"), "")
-                .replace(Regex("!?\\[([^\\]]*)]\\([^)]*\\)"), "$1")
-                .replace(Regex("[*~`]+"), "")
-                .replace(Regex("\\s+"), " ")
-                .trim()
-            if (s.isNotEmpty() && s.any { it.isLetterOrDigit() }) return FileNames.truncate(s, 80)
+            val clean = cleanLine(line) ?: continue
+            if (title.isEmpty()) { title = FileNames.truncate(clean, 80); if (previewChars == 0) break; continue }
+            if (preview.isNotEmpty()) preview.append(' ')
+            preview.append(clean)
+            if (preview.length >= previewChars) break
         }
-        return ""
+        return title to FileNames.truncate(preview.toString(), previewChars)
+    }
+
+    /** A line without Markdown markers, or null if nothing readable is left (blank, `---`, a code fence...). */
+    private fun cleanLine(line: String): String? {
+        var s = line.trim()
+        if (s.isEmpty()) return null
+        s = s.replace(Regex("^(?:>\\s*)+"), "")
+            .replace(Regex("^#{1,6}(?:\\s+|$)"), "")
+            .replace(Regex("^(?:[-*+]|\\d+[.)])\\s+(?:\\[[ xX]]\\s+)?"), "")
+            .replace(Regex("!?\\[([^\\]]*)]\\([^)]*\\)"), "$1")
+            .replace(Regex("[*~`]+"), "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        return if (s.any { it.isLetterOrDigit() }) s else null
     }
 }

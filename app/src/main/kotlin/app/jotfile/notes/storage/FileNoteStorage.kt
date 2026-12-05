@@ -65,7 +65,7 @@ class FileNoteStorage(private val root: File) : NoteStorage {
     override fun rename(from: String, to: String): Boolean {
         val src = file(from)
         val dst = file(to)
-        if (!src.isFile || dst.exists()) return false
+        if (!src.exists() || dst.exists()) return false
         dst.parentFile?.mkdirs()
         return try { Files.move(src.toPath(), dst.toPath()); true } catch (e: FileAlreadyExistsException) { false }
     }

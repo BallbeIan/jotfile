@@ -81,9 +81,117 @@ class NoteRepository(
         }
     }
 
+    // ---- folders ----
+
+    /** Every folder under the root (not hidden ones, not `attachments`), as paths, sorted. */
+    fun listFolders(): List<String> {
+        val out = ArrayList<String>()
+        fun walk(dir: String) {
+            for (e in storage.list(dir)) if (e.isDirectory && !e.name.equals(ATTACHMENTS, ignoreCase = true)) {
+                val p = join(dir, e.name)
+                out += p
+                walk(p)
+            }
+        }
+        walk("")
+        // By path segment, so a folder's children stay right after it.
+        return out.sortedWith { a, b ->
+            val x = a.lowercase().split('/')
+            val y = b.lowercase().split('/')
+            var c = 0
+            for (i in 0 until minOf(x.size, y.size)) { c = x[i].compareTo(y[i]); if (c != 0) break }
+            if (c != 0) c else x.size - y.size
+        }
+    }
+
+    /** Creates a folder named after [name] inside [parent] (numbered if the name is taken). Returns its path. */
+    fun createFolder(parent: String, name: String): String {
+        val folder = join(parent, FileNames.uniqueName(FileNames.sanitize(name), namesIn(parent), ext = ""))
+        check(storage.createFolder(folder)) { "Could not create folder $folder" }
+        return folder
+    }
+
+    /** Returns the new path, or null if nothing changed. */
+    fun renameFolder(path: String, newName: String): String? {
+        val parent = path.substringBeforeLast('/', "")
+        val old = path.substringAfterLast('/')
+        val wanted = FileNames.sanitize(newName)
+        if (wanted.equals(old, ignoreCase = true) && wanted == old) return null
+        val others = namesIn(parent).filter { !it.equals(old, ignoreCase = true) }
+        val target = join(parent, FileNames.uniqueName(wanted, others, ext = ""))
+        return if (target != path && storage.rename(path, target)) target else null
+    }
+
+    /** Deletes a folder only if it has nothing in it. */
+    fun deleteFolderIfEmpty(path: String): Boolean = storage.list(path).isEmpty() && storage.delete(path)
+
+    // ---- moving, pinning, tagging ----
+
+    /** Moves a note to [toFolder], renaming it (`Name 2.md`) if that folder already has the name. Returns the new path. */
+    fun moveNote(path: String, toFolder: String): String {
+        if (path.substringBeforeLast('/', "") == toFolder) return path
+        val name = path.substringAfterLast('/')
+        val newName = FileNames.uniqueName(FileNames.baseOf(name), namesIn(toFolder))
+        val target = join(toFolder, newName)
+        check(storage.rename(path, target)) { "Could not move $path" }
+        return target
+    }
+
+    fun setPinned(path: String, pinned: Boolean) = edit(path) { it.setPinned(pinned) }
+    fun setTags(path: String, tags: List<String>) = edit(path) { it.setTags(tags) }
+
+    private fun edit(path: String, change: (NoteSession) -> Unit) {
+        val s = open(path)
+        change(s)
+        val r = s.save(s.body)
+        if (r is SaveResult.Failed) throw r.error
+        check(r !is SaveResult.SavedAsConflictCopy) { "$path changed while it was being edited" }
+    }
+
+    // ---- trash: deleted notes wait in a hidden `.trash` folder, keeping their folder structure ----
+
+    /** Moves a note to the trash. Returns its path there. */
+    fun trash(path: String): String {
+        val folder = join(TRASH, path.substringBeforeLast('/', ""))
+        val name = FileNames.uniqueName(FileNames.baseOf(path.substringAfterLast('/')), namesIn(folder))
+        val target = join(folder, name)
+        check(storage.rename(path, target)) { "Could not move $path to the trash" }
+        return target
+    }
+
+    fun listTrash(): List<NoteFile> {
+        val out = ArrayList<NoteFile>()
+        fun walk(dir: String) {
+            for (e in storage.list(dir)) {
+                val p = join(dir, e.name)
+                if (e.isDirectory) walk(p) else if (FileNames.isNoteFile(e.name)) out += NoteFile(p, e.lastModified, e.size)
+            }
+        }
+        walk(TRASH)
+        return out.sortedByDescending { it.modifiedMillis }
+    }
+
+    /** Puts a trashed note back where it came from (renamed if that name is taken now). Returns the new path. */
+    fun restore(trashPath: String): String {
+        val original = trashPath.removePrefix("$TRASH/")
+        val folder = original.substringBeforeLast('/', "")
+        if (folder.isNotEmpty() && !storage.exists(folder)) storage.createFolder(folder)
+        val name = FileNames.uniqueName(FileNames.baseOf(original.substringAfterLast('/')), namesIn(folder))
+        val target = join(folder, name)
+        check(storage.rename(trashPath, target)) { "Could not restore $trashPath" }
+        return target
+    }
+
+    fun deleteForever(trashPath: String) = storage.delete(trashPath)
+
+    fun emptyTrash() { for (n in listTrash()) storage.delete(n.path) }
+
     internal fun namesIn(folder: String): List<String> = storage.list(folder).map { it.name }
 
     internal fun join(folder: String, name: String) = if (folder.isEmpty()) name else "$folder/$name"
 
-    private companion object { const val ATTACHMENTS = "attachments" }
+    private companion object {
+        const val ATTACHMENTS = "attachments"
+        const val TRASH = ".trash"
+    }
 }

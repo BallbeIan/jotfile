@@ -20,6 +20,31 @@ object IsoTime {
         return "%04d%02d%02d-%02d%02d%02d".format(y, mo, d, h, mi, s)
     }
 
+    private val iso = Regex("""^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(Z|[+-]\d{2}:?\d{2})?)?$""")
+
+    /** Reads `2024-01-02`, `2024-01-02 03:04`, `2024-01-02T03:04:05Z`, `...+01:00`. No zone means UTC. Null if unreadable. */
+    fun parse(text: String): Long? {
+        val m = iso.matchEntire(text.trim()) ?: return null
+        val g = m.groupValues
+        val y = g[1].toLong(); val mo = g[2].toLong(); val d = g[3].toLong()
+        val h = g[4].ifEmpty { "0" }.toLong(); val mi = g[5].ifEmpty { "0" }.toLong(); val sec = g[6].ifEmpty { "0" }.toLong()
+        if (mo !in 1..12 || d !in 1..31 || h > 23 || mi > 59 || sec > 59) return null
+        val yy = if (mo <= 2) y - 1 else y
+        val era = yy.floorDiv(400L)
+        val yoe = yy - era * 400
+        val doy = (153 * (mo + (if (mo > 2) -3 else 9)) + 2) / 5 + d - 1
+        val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        val days = era * 146_097 + doe - 719_468
+        var ms = (((days * 24 + h) * 60 + mi) * 60 + sec) * 1000
+        val zone = g[7]
+        if (zone.isNotEmpty() && zone != "Z") {
+            val digits = zone.drop(1).replace(":", "")
+            val offset = (digits.take(2).toLong() * 60 + digits.drop(2).toLong()) * 60_000
+            ms -= if (zone[0] == '-') -offset else offset
+        }
+        return ms
+    }
+
     private data class Fields(val y: Long, val mo: Long, val d: Long, val h: Long, val mi: Long, val s: Long)
 
     private fun fields(epochMillis: Long): Fields {
