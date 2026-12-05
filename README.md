@@ -35,7 +35,9 @@ Not included, on purpose: built-in sync, cloud accounts, backlinks, graphs and p
 
 ## Screenshots
 
-Screenshots will be added with the first release.
+<img src="docs/images/screenshots/01-notes-list.jpg" alt="The Jotfile notes list in dark mode" width="300">
+
+More screenshots will follow.
 
 ## Installing
 
