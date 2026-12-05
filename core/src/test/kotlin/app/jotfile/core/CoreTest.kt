@@ -120,5 +120,7 @@ class CoreTest {
         assertEquals("[]()", a.text); assertEquals(1, a.selStart)
         val b = Formatting.insertLink(EditState("[hi]()", 3, 3))
         assertEquals(5, b.selStart); assertEquals("[hi]()", b.text)
+        val c = Formatting.insertLink(EditState("[hi](x.com) end", 9, 9))
+        assertEquals(11, c.selStart); assertEquals("[hi](x.com) end", c.text)
     }
 }

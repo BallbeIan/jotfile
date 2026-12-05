@@ -188,8 +188,21 @@ object Formatting {
         return EditState(t, close + 2, close + 2)
     }
 
+    /** With the cursor inside a link's parentheses, returns the state with the cursor just after the closing one. */
+    private fun outOfAddress(s: EditState): EditState? {
+        if (s.lo != s.hi) return null
+        val t = s.text
+        val ls = lineStart(t, s.lo)
+        val mid = if (s.lo >= 2) t.lastIndexOf("](", s.lo - 2) else -1
+        if (mid < ls) return null
+        val close = t.indexOf(')', mid + 2)
+        if (close < s.lo || close >= lineEnd(t, s.lo)) return null
+        return EditState(t, close + 1, close + 1)
+    }
+
     fun insertLink(s: EditState): EditState {
         intoAddress(s)?.let { return it }
+        outOfAddress(s)?.let { return it }
         val sel = s.text.substring(s.lo, s.hi)
         val isUrl = sel.startsWith("http://") || sel.startsWith("https://")
         return when {
@@ -209,6 +222,7 @@ object Formatting {
 
     fun insertImage(s: EditState): EditState {
         intoAddress(s)?.let { return it }
+        outOfAddress(s)?.let { return it }
         val sel = s.text.substring(s.lo, s.hi)
         return if (sel.isEmpty()) splice(s, "![]()", s.lo + 4) else splice(s, "![$sel]()", s.lo + sel.length + 4)
     }
